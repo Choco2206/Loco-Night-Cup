@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { GTA_CUP_KEY, GTA_CUP_SIZES } = require('../src/domain/events/loco-gta-cup-config');
 const { createEventDefault, createSettingsDefault } = require('../src/storage/defaults');
-const { ensureEventCycle } = require('../src/domain/checkins/checkin-schedule');
+const { ensureEventCycle, getCheckinWindowState } = require('../src/domain/checkins/checkin-schedule');
 const { chooseFormatSize, getAllowedSizes } = require('../src/domain/checkins/checkin-format');
 const { buildCheckinMessagePayload } = require('../src/domain/checkins/checkin-components');
 const { buildGtaPaymentPayload, buildTeamSelection } = require('../src/domain/checkins/gta-cup-payment-panel');
@@ -148,4 +148,23 @@ test('the first registered team goes to the waitlist when approved 49th', t => {
 
   assert.deepEqual(event.checkin.activeTeamIds, firstApprovals.map(entry => entry.teamId));
   assert.deepEqual(event.checkin.waitlistTeamIds, [firstRegistration.teamId]);
+});
+
+test('GTA Cup cancellation preserves payment records and restores the regular November 28 check-in', () => {
+  const now = new Date('2026-11-28T09:00:00+01:00');
+  const settings = createSettingsDefault();
+  const gta = createEventDefault(GTA_CUP_KEY);
+  gta.checkin.entries = [{ teamId: 'paid-team' }];
+  gta.checkin.pendingPaymentEntries = [{ teamId: 'pending-team' }];
+  ensureEventCycle(GTA_CUP_KEY, gta, settings, now);
+  assert.equal(gta.status, 'cancelled');
+  assert.equal(getCheckinWindowState(GTA_CUP_KEY, gta, settings, now).canJoin, false);
+  assert.deepEqual(gta.checkin.entries, [{ teamId: 'paid-team' }]);
+  assert.deepEqual(gta.checkin.pendingPaymentEntries, [{ teamId: 'pending-team' }]);
+
+  const saturday = createEventDefault('saturday');
+  ensureEventCycle('saturday', saturday, settings, now);
+  assert.equal(saturday.cycle.eventDate, '2026-11-28');
+  assert.equal(getCheckinWindowState('saturday', saturday, settings, now).canJoin, true);
+  assert.equal(saturday.schedule.tournamentStartAt, '2026-11-28T23:15:00.000Z');
 });

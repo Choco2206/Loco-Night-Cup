@@ -1,7 +1,7 @@
 'use strict';
 
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, StringSelectMenuBuilder, escapeMarkdown } = require('discord.js');
-const { GTA_CUP_CHANNEL, GTA_CUP_KEY } = require('../events/loco-gta-cup-config');
+const { isGtaCupCancelled, GTA_CUP_CHANNEL, GTA_CUP_KEY } = require('../events/loco-gta-cup-config');
 const { findTeamById } = require('../teams/team-service');
 const { canAcceptCheckinActions } = require('./checkin-schedule');
 const { readEventData } = require('./checkin-repository');
@@ -77,6 +77,10 @@ function buildTeamSelection(event, action, requestedPage, notice = '') {
 async function handleGtaPaymentInteraction(interaction, client) {
   const match = /^gta_payment_(approve|reject|withdraw)(?:_(page|select)_(\d+))?$/.exec(interaction.customId || '');
   if (!match || String(interaction.channelId) !== GTA_CUP_CHANNEL) return false;
+  if (isGtaCupCancelled()) {
+    await interaction.reply({ content: 'Der Loco GTA VI Cup ist abgesagt.', flags: 64 });
+    return true;
+  }
   const [, action, mode, pageText] = match;
   if (mode === 'select' ? !interaction.isStringSelectMenu() : !interaction.isButton()) return false;
   const page = Number(pageText || 0);

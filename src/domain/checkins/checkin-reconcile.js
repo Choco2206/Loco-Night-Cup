@@ -425,7 +425,7 @@ async function reconcileCheckinEvent(eventKey, client = activeClient, now = new 
       return current;
     });
   }
-  if (replacesSaturdayCup(eventKey, event.cycle?.eventDate)) {
+  if (replacesSaturdayCup(eventKey, event.cycle?.eventDate, now)) {
     if (repaired.changed) await refreshCheckinMessage(eventKey, client);
     return { changed: repaired.changed, event };
   }

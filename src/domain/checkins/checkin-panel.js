@@ -1,6 +1,6 @@
 'use strict';
 
-const { GTA_CUP_CHANNEL, GTA_CUP_KEY, isGtaCup, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
+const { isGtaCupCancelled, GTA_CUP_CHANNEL, GTA_CUP_KEY, isGtaCup, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 const { buildGtaPaymentPayload } = require('./gta-cup-payment-panel');
 
 const { EVENT_KEYS } = require('../../app/constants');
@@ -212,7 +212,17 @@ async function refreshCheckinMessageNow(eventKey, client) {
   const channel = await client.channels.fetch(channelId).catch(() => null);
   if (!channel?.send) return false;
 
-  const payload = replacesSaturdayCup(eventKey, event.cycle?.eventDate)
+  const gtaCancelled = isGtaCup(event) && isGtaCupCancelled();
+  const saturdayChannelId = settings.channels?.checkinChannelIds?.saturday;
+  const payload = gtaCancelled
+    ? {
+      content: '🌴 **Der Loco GTA VI Cup am 28.11.2026 ist abgesagt.** Stattdessen findet der reguläre Loco Night Cup statt.'
+        + (saturdayChannelId ? ` Zum Check-in: <#${saturdayChannelId}>.` : ''),
+      embeds: [],
+      components: [],
+      allowedMentions: { parse: [] },
+    }
+    : replacesSaturdayCup(eventKey, event.cycle?.eventDate)
     ? {
       content: `🌴 Am **28.11.2026** läuft der **Loco GTA VI Cup**. Anmeldung in <#${GTA_CUP_CHANNEL}>.`,
       embeds: [],
@@ -237,7 +247,10 @@ async function refreshCheckinMessageNow(eventKey, client) {
   });
 
   if (isGtaCup(event)) {
-    const paymentMessage = await upsertMessage(channel, state.paymentMessageId, buildGtaPaymentPayload(event, settings));
+    const paymentPayload = gtaCancelled
+      ? { content: 'Die Zahlungsfreigabe ist geschlossen. Bitte überweist keine Teilnahmegebühr mehr.', embeds: [], components: [] }
+      : buildGtaPaymentPayload(event, settings);
+    const paymentMessage = await upsertMessage(channel, state.paymentMessageId, paymentPayload);
     updateJson(FILES.messages, createMessagesDefault(), current => {
       getMessageState(current, eventKey).paymentMessageId = paymentMessage.id;
       return current;

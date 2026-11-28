@@ -1,6 +1,6 @@
 'use strict';
 
-const { isGtaCup } = require('../events/loco-gta-cup-config');
+const { isGtaCupCancelled, isGtaCup } = require('../events/loco-gta-cup-config');
 
 const { EVENT_KEYS } = require('../../app/constants');
 const { FILES, readJson } = require('../../storage');
@@ -202,6 +202,7 @@ function refreshEventFormat(eventKey) {
   const settings = readSettings();
   return updateEventData(eventKey, event => {
     ensureEventCycle(eventKey, event, settings);
+    if (isGtaCup(event) && isGtaCupCancelled()) return event;
     return recalculateCheckinFormat(event, settings);
   });
 }

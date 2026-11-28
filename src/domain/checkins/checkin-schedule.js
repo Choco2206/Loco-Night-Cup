@@ -1,6 +1,6 @@
 'use strict';
 
-const { GTA_CUP_KEY, GTA_CUP_DATE, GTA_CUP_SIZES, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
+const { isGtaCupCancelled, GTA_CUP_KEY, GTA_CUP_DATE, GTA_CUP_SIZES, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 
 const { SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
 
@@ -206,6 +206,15 @@ function ensureEventCycle(eventKey, event, settings, now = new Date()) {
   }
   if (event.reset.resetAt !== next.resetAt) { event.reset.resetAt = next.resetAt; changed = true; }
 
+  if (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) {
+    if (event.status !== 'cancelled' || event.checkin?.isOpen !== false) {
+      event.status = 'cancelled';
+      event.checkin = { ...event.checkin, isOpen: false };
+      changed = true;
+    }
+    return changed;
+  }
+
   const preserveActiveTestTournament = event.meta?.testMode === true
     && Object.keys(event.groups?.groups || {}).length > 0
     && !['not_created', 'reset'].includes(event.groups?.status);
@@ -224,7 +233,10 @@ function isAfterDeadline(eventKey, event, settings, now = new Date()) { const d 
 function canUseCheckinStatus(status) { return CHECKIN_EVENT_STATUSES.includes(status); }
 
 function getCheckinWindowState(eventKey, event, settings, now = new Date()) {
-  if (replacesSaturdayCup(eventKey, event.cycle?.eventDate)) {
+  if (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) {
+    return { label: 'Abgesagt', phase: 'cancelled', canJoin: false, canLeave: false };
+  }
+  if (replacesSaturdayCup(eventKey, event.cycle?.eventDate, now)) {
     return { label: 'Loco GTA VI Cup', phase: 'special_event', canJoin: false, canLeave: false };
   }
   if (eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE) {
