@@ -6,7 +6,7 @@ const { ensureEventCycle } = require('../checkins/checkin-schedule');
 const { refreshCheckinMessage } = require('../checkins/checkin-panel');
 const { scheduleCheckinEvent } = require('../checkins/checkin-reconcile');
 const { getConfiguredGuild, getTeamUserIds } = require('../groups/group-roles');
-const { scheduleLiveScheduleCleanupForEvent } = require('../live-schedule');
+const { scheduleLiveScheduleCleanupForEvent, cleanupLiveScheduleForEvent } = require('../live-schedule');
 const { findTeamById } = require('../teams/team-service');
 const { EVENT_KEYS } = require('../../app/constants');
 const { AUTO_CLEANUP_DELAY_MS, TOTT_CLEANUP_RECHECK_MS, isPowerRankingSettled, isTeamOfTheTournamentSettled } = require('./event-completion-policy');
@@ -347,7 +347,7 @@ function resetMessages(eventKey) {
   });
 }
 
-async function resetEventForTesting({ eventKey, actorUserId, client, guild = null, settings = null }) {
+async function resetEventForTesting({ eventKey, actorUserId, client, guild = null, settings = null, restartEvent = null }) {
   if (autoCleanupTimers.has(eventKey)) {
     clearTimeout(autoCleanupTimers.get(eventKey));
     autoCleanupTimers.delete(eventKey);
@@ -373,25 +373,35 @@ async function resetEventForTesting({ eventKey, actorUserId, client, guild = nul
   };
 
   const groupRefs = collectGroupRefs(eventKey, event, messages);
-  const groupInfoChannelIds = await collectNamedChannelIds(targetGuild, GROUP_INFO_CHANNEL_NAMES);
-  appendGroupCleanupChannelIds(groupRefs, groupInfoChannelIds);
+  if (!restartEvent) {
+    const groupInfoChannelIds = await collectNamedChannelIds(targetGuild, GROUP_INFO_CHANNEL_NAMES);
+    appendGroupCleanupChannelIds(groupRefs, groupInfoChannelIds);
+  }
 
   const knockoutChannelIds = uniqueStrings([
     ...collectKnockoutChannelIds(eventKey, event, messages),
   ]);
 
   await clearRoleMembers(targetGuild, groupRefs, summary);
-  await clearKnockoutRoleMembers(targetGuild, activeSettings, summary);
+  if (!restartEvent) await clearKnockoutRoleMembers(targetGuild, activeSettings, summary);
   await deleteGroupChannels(client, groupRefs, summary);
   await deleteKnockoutChannels(client, knockoutChannelIds, summary);
-  summary.liveScheduleCleanupScheduled = scheduleLiveScheduleCleanupForEvent(client, eventKey, event);
+  if (restartEvent) {
+    if (messages.liveSchedule?.currentEventKey === eventKey) await cleanupLiveScheduleForEvent(client, eventKey);
+  } else {
+    summary.liveScheduleCleanupScheduled = scheduleLiveScheduleCleanupForEvent(client, eventKey, event);
+  }
   const { cleanupEvent: cleanupTournamentLeadership } = require('../tournament-leadership');
   summary.tournamentLeadership = await cleanupTournamentLeadership(client, eventKey).catch(error => {
     console.warn(`[tournament-leadership] Bereinigung für ${eventKey} fehlgeschlagen: ${error.message}`);
     return { cleaned: false, error: error.message };
   });
 
-  resetEventRuntime(eventKey, actorUserId, { openNextCheckin: false });
+  if (restartEvent) {
+    updateJson(FILES.events[eventKey], createEventDefault(eventKey), () => restartEvent);
+  } else {
+    resetEventRuntime(eventKey, actorUserId, { openNextCheckin: false });
+  }
   summary.eventReset = true;
   resetMessages(eventKey);
   summary.messagesReset = true;
@@ -399,7 +409,7 @@ async function resetEventForTesting({ eventKey, actorUserId, client, guild = nul
     console.warn(`Event cleanup could not refresh check-in for ${eventKey}: ${error.message}`);
     return false;
   });
-  summary.checkinRescheduled = Boolean(scheduleCheckinEvent(client, eventKey));
+  summary.checkinRescheduled = !restartEvent && Boolean(scheduleCheckinEvent(client, eventKey));
 
   console.log(`Event cleanup complete for ${eventKey}: groupChannels=${summary.deletedGroupChannels.length}, knockoutChannels=${summary.deletedKnockoutChannels.length}, roles=${summary.clearedGroupRoles.length}, checkinRefreshed=${summary.checkinRefreshed}, checkinRescheduled=${summary.checkinRescheduled}`);
   return summary;

@@ -131,6 +131,10 @@ async function main() {
       await runStartupStep('Premium', () => premiumSystem.init(client).catch(error => {
         console.error('[premium] Einrichtung fehlgeschlagen; übrige Systeme starten weiter:', error);
       }));
+      const { restartDecember1NightCup } = require('./src/domain/events/restart-december-1-night-cup');
+      await restartDecember1NightCup(client).catch(error => {
+        console.error('[cup-restart] Neuauslosung fehlgeschlagen:', error);
+      });
       await runStartupStep('Check-ins', () => checkinSystem.init(client));
       await runStartupStep('Turnierleitung', () => tournamentLeadershipSystem.init(client));
       await runStartupStep('Admin', () => adminSystem.init(client));

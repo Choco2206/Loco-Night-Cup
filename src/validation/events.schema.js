@@ -70,7 +70,9 @@ function validateEvent(data, expectedEventKey = null) {
     if (!acceptedStoredAllowedSizes.some(sizes => JSON.stringify(data.format.allowedSizes) === JSON.stringify(sizes))) {
       errors.push(`format.allowedSizes must be [${allowedFormatSizes.join(',')}]`);
     }
-    if (data.format.size !== null && !allowedFormatSizes.includes(data.format.size)) {
+    const legacyNightCupSize = allowedFormatSizes === TOURNAMENT_FORMAT_SIZES
+      && [14, 18].includes(data.format.size);
+    if (data.format.size !== null && !allowedFormatSizes.includes(data.format.size) && !legacyNightCupSize) {
       errors.push(`format.size must be null or one of ${allowedFormatSizes.join(', ')}`);
     }
   }

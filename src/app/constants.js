@@ -31,7 +31,7 @@ const EVENT_LABELS = {
 };
 
 const GROUP_KEYS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
-const TOURNAMENT_FORMAT_SIZES = [8, 12, 14, 16, 18, 20, 24, 28, 32];
+const TOURNAMENT_FORMAT_SIZES = [8, 12, 16, 20, 24, 28, 32];
 
 const LEAGUE_PHASE_FORMATS = {
   14: { size: 14, matchdays: 4, matchesPerDay: 7, totalMatches: 28, qualifiedCount: 8 },

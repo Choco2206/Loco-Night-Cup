@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { TOURNAMENT_FORMATS } = require('../src/app/constants');
 const { createSettingsDefault, createEventDefault } = require('../src/storage/defaults');
-const { groupCountForSize } = require('../src/domain/events/event-format');
+const { groupCountForSize, choosePlayableFormat } = require('../src/domain/events/event-format');
 const { createGroups } = require('../src/domain/groups/group-draw');
 const { createGroupMatchdays } = require('../src/domain/groups/group-matches');
 const { getQualificationText } = require('../src/domain/groups/group-embeds');
@@ -63,6 +63,15 @@ function checkBracket(teams, protectSecondRound) {
   assert.deepEqual(bracket, buildKnockoutRounds({ eventKey: 'test', qualifiedTeams: teams.slice().reverse(), createdAt: '2026-10-17T19:00:00Z' }));
   return bracket;
 }
+
+test('regular Night Cups use only four-team groups when selecting a new format', () => {
+  const settings = createSettingsDefault();
+  settings.tournament.allowedSizes = [8, 12, 14, 16, 18, 20, 24, 28, 32];
+  const event = createEventDefault('tuesday');
+  for (const [entries, size] of [[14, 12], [17, 16], [18, 16], [19, 16], [20, 20]]) {
+    assert.equal(choosePlayableFormat({ realTeamCount: entries, byeCount: 0, settings, event }), size);
+  }
+});
 
 test('14 and 18 teams draw four groups and qualify eight teams for the quarterfinal', () => {
   for (const [size, groupSizes] of [[14, [4, 4, 3, 3]], [18, [5, 5, 4, 4]]]) {
