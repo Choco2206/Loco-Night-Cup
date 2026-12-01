@@ -19,6 +19,7 @@ const { postCheckinActivityLog } = require('../checkins/checkin-activity-log');
 const { adminCheckInTeam, adminWithdrawTeam, removeTeamFromAllEvents } = require('../checkins/checkin-service');
 const { readAllEvents, readEventData, updateEventData } = require('../checkins/checkin-repository');
 const { refreshRegisteredTeamsOverview } = require('../teams/team-overview');
+const { teamInitial, buildLetterRows } = require('./team-letter-picker');
 const { refreshTeamStreamList } = require('../teams/team-stream-list');
 const {
   incrementTeamAchievement,
@@ -124,6 +125,7 @@ const ADMIN_SELECT_PREFIXES = [
   'admin_hof_third_select:',
   'admin_hof_day_select:',
   'admin_team_details_select:',
+  'admin_team_details_letter_select:',
   'admin_team_remove_covm_select:',
   'admin_team_ban_team_select:',
   'admin_team_ban_reason_select:',
@@ -454,13 +456,30 @@ function buildTeamBanSelectPayload(page = 0) {
   };
 }
 
-function buildTeamDetailsSelectPayload(page = 0) {
+function buildTeamDetailsLetterPayload() {
   const teams = sortedRegisteredTeams();
+  if (!teams.length) throw new Error('Es gibt keine aktiven/registrierten Teams.');
+
+  return {
+    content: 'Welches Team möchtest du anzeigen?\nBitte zuerst den **Anfangsbuchstaben** auswählen.',
+    components: buildLetterRows({
+      customIdPrefix: 'admin_team_details_letter_select',
+      items: teams,
+      getName: team => team.clubName,
+    }),
+  };
+}
+
+function buildTeamDetailsSelectPayload(page = 0, letter) {
+  const registeredTeams = sortedRegisteredTeams();
+  const teams = letter ? registeredTeams.filter(team => teamInitial(team.clubName) === letter) : registeredTeams;
+  if (!teams.length && letter) return buildTeamDetailsLetterPayload();
   if (!teams.length) throw new Error('Es gibt keine aktiven/registrierten Teams.');
 
   const totalPages = Math.max(1, Math.ceil(teams.length / TEAM_DETAILS_PAGE_SIZE));
   const currentPage = clampPage(page, totalPages);
   const pageTeams = teams.slice(currentPage * TEAM_DETAILS_PAGE_SIZE, (currentPage + 1) * TEAM_DETAILS_PAGE_SIZE);
+  const pagePrefix = letter ? `admin_team_details_page:${letter}:` : 'admin_team_details_page:';
   const components = [
     new ActionRowBuilder().addComponents(
       new StringSelectMenuBuilder()
@@ -477,16 +496,30 @@ function buildTeamDetailsSelectPayload(page = 0) {
   if (totalPages > 1) {
     components.push(new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setCustomId(`admin_team_details_page:${currentPage - 1}`)
+        .setCustomId(`${pagePrefix}${currentPage - 1}`)
         .setLabel('Zurück')
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(currentPage === 0),
       new ButtonBuilder()
-        .setCustomId(`admin_team_details_page:${currentPage + 1}`)
+        .setCustomId(`${pagePrefix}${currentPage + 1}`)
         .setLabel('Weiter')
         .setStyle(ButtonStyle.Secondary)
         .setDisabled(currentPage >= totalPages - 1)
     ));
+  }
+
+  if (letter) {
+    components.push(new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId('admin_team_details_back:0')
+        .setLabel('Anderen Buchstaben wählen')
+        .setStyle(ButtonStyle.Secondary)
+    ));
+
+    return {
+      content: `Teams mit **${letter}**.\nSeite ${currentPage + 1}/${totalPages} · ${teams.length} Team${teams.length === 1 ? '' : 's'}`,
+      components,
+    };
   }
 
   return {
@@ -1186,6 +1219,11 @@ async function handleAdminSelect(interaction, client, settings) {
     return true;
   }
 
+  if (interaction.customId.startsWith('admin_team_details_letter_select:')) {
+    await interaction.update(buildTeamDetailsSelectPayload(0, interaction.values[0]));
+    return true;
+  }
+
   if (interaction.customId.startsWith('admin_team_details_select:')) {
     const teamId = interaction.values?.[0];
     const team = findTeamById(teamId);
@@ -1798,14 +1836,16 @@ async function handleAdminInteraction(interaction, client) {
     }
 
     if (actionCustomId.startsWith('admin_team_details_page:')) {
-      const [, page] = actionCustomId.split(':');
-      await interaction.update(buildTeamDetailsSelectPayload(page));
+      const [, letterOrPage, page] = actionCustomId.split(':');
+      const payload = page === undefined
+        ? buildTeamDetailsSelectPayload(letterOrPage)
+        : buildTeamDetailsSelectPayload(page, letterOrPage);
+      await interaction.update(payload);
       return true;
     }
 
     if (actionCustomId.startsWith('admin_team_details_back:')) {
-      const [, page] = actionCustomId.split(':');
-      await interaction.update({ ...buildTeamDetailsSelectPayload(page), embeds: [] });
+      await interaction.update({ ...buildTeamDetailsLetterPayload(), embeds: [] });
       return true;
     }
 
@@ -2270,7 +2310,7 @@ async function handleAdminInteraction(interaction, client) {
 
     if (actionCustomId === 'admin_team_details') {
       await interaction.reply({
-        ...buildTeamDetailsSelectPayload(0),
+        ...buildTeamDetailsLetterPayload(),
         flags: EPHEMERAL,
       });
       return true;
