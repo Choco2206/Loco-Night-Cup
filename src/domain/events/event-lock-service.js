@@ -3,7 +3,7 @@
 const { FILES, readJson, updateJson } = require('../../storage');
 const { createMessagesDefault, createSettingsDefault } = require('../../storage/defaults');
 const { readEventData, updateEventData } = require('./event-repository');
-const { buildLockedParticipantField } = require('./event-format');
+const { buildLockedParticipantField, groupCountForSize } = require('./event-format');
 const { createGroups } = require('../groups/group-draw');
 const { assertCanLockEvent, assertGroupsHaveSlots } = require('../groups/group-validation');
 const { ensureGroupRolesAndMembers } = require('../groups/group-roles');
@@ -11,7 +11,7 @@ const { ensureGroupChannel, ensureGroupResultsChannel, ensureGroupVideoChannel, 
 const { updateGroupMessageRefs, upsertGroupPosts } = require('../groups/group-posts');
 const { createInitialReleaseState, maybeReleaseNextSlot, scheduleEvent } = require('../groups/group-releases');
 const { refreshLiveSchedule } = require('../live-schedule');
-const { isLeaguePhaseFormat } = require('../../app/constants');
+const { TOURNAMENT_FORMATS } = require('../../app/constants');
 const { BOMBER_X_LOCO_GROUP_SIZE, isBomberXLocoEvent } = require('./bomber-x-loco-config');
 
 function nowIso(now = new Date()) { return now.toISOString(); }
@@ -42,11 +42,14 @@ function createFieldFromLockedEvent(event) {
   if (!event.format?.lockedAt || !size) throw new Error('Bitte locke zuerst das Turnierformat.');
   if (participants.length !== size) throw new Error('Das gelockte Format enthält keine vollständige Teilnehmerliste.');
 
-  const groupSize = isBomberXLocoEvent(event) ? BOMBER_X_LOCO_GROUP_SIZE : 4;
+  const bomber = isBomberXLocoEvent(event);
+  const groupCount = groupCountForSize(size, event);
+  const groupSizes = (!bomber && TOURNAMENT_FORMATS[size]?.groupSizes)
+    || Array(groupCount).fill(bomber ? BOMBER_X_LOCO_GROUP_SIZE : 4);
   return {
     size,
-    groupCount: isLeaguePhaseFormat(size) && !isBomberXLocoEvent(event) ? 0 : size / groupSize,
-    groupSize,
+    groupCount,
+    groupSizes,
     participants,
     activeTeams: participants.filter(participant => participant.type === 'team'),
     activeByes: participants.filter(participant => participant.type === 'bye'),
@@ -156,7 +159,7 @@ async function syncGroupDiscordResources({ eventKey, event, client, guild, setti
 
 async function drawGroupsForEvent({ eventKey, actorUserId = null, client = null, guild = null, now = new Date() }) {
   const lockedEvent = readEventData(eventKey);
-  if ((isLeaguePhaseFormat(lockedEvent.format?.size) || lockedEvent.leaguePhase?.phaseType === 'league') && !isBomberXLocoEvent(lockedEvent)) {
+  if (lockedEvent.leaguePhase?.phaseType === 'league') {
     const { drawLeaguePhaseForEvent } = require('../league-phase');
     return drawLeaguePhaseForEvent({ eventKey, actorUserId, client, guild, now });
   }
@@ -169,7 +172,7 @@ async function drawGroupsForEvent({ eventKey, actorUserId = null, client = null,
     if (event.groups?.status && event.groups.status !== 'not_created') throw new Error('Die Gruppen wurden bereits gezogen.');
     const field = createFieldFromLockedEvent(event);
     const groups = createGroups({ eventKey, field, settings, createdAt: timestamp, eventMode: event.meta?.eventMode || 'night_cup' });
-    assertGroupsHaveSlots(groups, field.groupSize || 4);
+    assertGroupsHaveSlots(groups, field.groupSizes);
     event.status = 'groups';
     event.groups = {
       ...(event.groups || {}),

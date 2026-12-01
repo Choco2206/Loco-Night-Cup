@@ -41,16 +41,16 @@ const LEAGUE_PHASE_FORMATS = {
 };
 const LEAGUE_PHASE_VIDEO_CHANNEL_NAME = 'größenvideo-ligaphase';
 
-function isLeaguePhaseFormat(format) {
-  return TOURNAMENT_FORMATS[Number(format)]?.phaseType === 'league';
+function isLeaguePhaseTestFormat(format) {
+  return [14, 18].includes(Number(format));
 }
 
 const TOURNAMENT_FORMATS = {
   8: { groupCount: 2, qualifiedCount: 4, bestThirds: 0, firstRoundKey: 'semi_final', rule: 'top2' },
   12: { groupCount: 3, qualifiedCount: 8, bestThirds: 2, firstRoundKey: 'quarter_final', rule: 'top2_plus_2_best_thirds' },
-  14: { groupCount: 0, qualifiedCount: 8, bestThirds: 0, firstRoundKey: 'quarter_final', rule: 'league_top_8', phaseType: 'league' },
+  14: { groupCount: 4, groupSizes: [4, 4, 3, 3], qualifiedCount: 8, bestThirds: 0, firstRoundKey: 'quarter_final', rule: 'top2' },
   16: { groupCount: 4, qualifiedCount: 8, bestThirds: 0, firstRoundKey: 'quarter_final', rule: 'top2' },
-  18: { groupCount: 0, qualifiedCount: 8, bestThirds: 0, firstRoundKey: 'quarter_final', rule: 'league_top_8', phaseType: 'league' },
+  18: { groupCount: 4, groupSizes: [5, 5, 4, 4], qualifiedCount: 8, bestThirds: 0, firstRoundKey: 'quarter_final', rule: 'top2' },
   20: { groupCount: 5, qualifiedCount: 16, bestThirds: 5, bestFourths: 1, firstRoundKey: 'round_of_16', rule: 'top2_plus_5_best_thirds_plus_1_best_fourth' },
   24: { groupCount: 6, qualifiedCount: 16, bestThirds: 4, firstRoundKey: 'round_of_16', rule: 'top2_plus_4_best_thirds' },
   28: { groupCount: 7, qualifiedCount: 16, bestThirds: 2, firstRoundKey: 'round_of_16', rule: 'top2_plus_2_best_thirds' },
@@ -125,5 +125,5 @@ module.exports = {
   TEAM_STATUSES,
   TOURNAMENT_FORMAT_SIZES,
   TOURNAMENT_FORMATS,
-  isLeaguePhaseFormat,
+  isLeaguePhaseTestFormat,
 };

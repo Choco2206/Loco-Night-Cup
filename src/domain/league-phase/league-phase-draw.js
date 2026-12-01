@@ -1,6 +1,6 @@
 'use strict';
 
-const { LEAGUE_PHASE_FORMATS, isLeaguePhaseFormat } = require('../../app/constants');
+const { LEAGUE_PHASE_FORMATS, isLeaguePhaseTestFormat } = require('../../app/constants');
 
 function participantKey(participant) {
   if (participant?.participantKey) return String(participant.participantKey);
@@ -21,7 +21,7 @@ function shuffled(values, random = Math.random) {
 function createLeaguePhaseDraw({ eventKey, participants, createdAt = new Date().toISOString(), random = Math.random }) {
   const size = participants?.length;
   const config = LEAGUE_PHASE_FORMATS[size];
-  if (!Array.isArray(participants) || !isLeaguePhaseFormat(size)) {
+  if (!Array.isArray(participants) || !isLeaguePhaseTestFormat(size)) {
     throw new Error('Die Ligaphase benötigt exakt 14 oder 18 persistierte Startplätze.');
   }
   const normalized = shuffled(participants, random).map((participant, index) => ({

@@ -56,7 +56,7 @@ const {
 const { buildAdminPanelPayload } = require('./admin-components');
 const { refreshGroupPostsForTeam } = require('../groups/group-posts');
 const { TEST_VARIANTS, postKoImageTest } = require('../knockout/knockout-image-test');
-const { startLeaguePhaseIntegrationTest, stopLeaguePhaseIntegrationTest } = require('../league-phase/league-phase-test');
+const { stopLeaguePhaseIntegrationTest } = require('../league-phase/league-phase-test');
 const { postTeamOfTheTournament, postTeamOfTheTournamentTest, scheduleTeamOfTheTournamentPost, workflowSnapshot } = require('../team-of-the-tournament');
 const { postPowerRankingChampionTest, postPowerRankingTest } = require('../power-ranking');
 
@@ -92,7 +92,6 @@ const ADMIN_ACTIONS = new Set([
   'admin_testdata_remove',
   'admin_simulate_groups',
   'admin_schedule_visual_test',
-  'admin_league_phase_test',
   'admin_league_phase_test_stop',
   'admin_ko_images_test',
   'admin_simulate_knockout',
@@ -110,7 +109,6 @@ const ADMIN_SELECT_IDS = new Set([
   'admin_simulate_groups_select',
   'admin_schedule_visual_test_select',
   'admin_ko_image_test_select',
-  'admin_league_phase_test_select',
   'admin_simulate_knockout_select',
   'admin_ceremony_post_select',
   'admin_tott_retry_select',
@@ -1285,13 +1283,6 @@ async function handleAdminSelect(interaction, client, settings) {
     return true;
   }
 
-  if (interaction.customId === 'admin_league_phase_test_select') {
-    await interaction.deferUpdate();
-    const result = await startLeaguePhaseIntegrationTest({ guild: interaction.guild, formatSize: interaction.values?.[0] });
-    await interaction.editReply({ content: `${result.size}er-Ligaphasentest gestartet: <#${result.overviewChannelId}> und <#${result.resultsChannelId}>.`, components: [] });
-    return true;
-  }
-
   if (interaction.customId.startsWith('admin_team_achievement_team_select:')) {
     const teamId = interaction.values?.[0];
     const team = findTeamById(teamId);
@@ -2093,20 +2084,6 @@ async function handleAdminInteraction(interaction, client) {
       await interaction.reply({
         content: 'Für welches Event soll die Spielplan-Grafik mit allen sechs Zuständen vorbereitet werden?',
         components: [buildEventSelect('admin_schedule_visual_test_select', 'Event auswählen')],
-        flags: EPHEMERAL,
-      });
-      return true;
-    }
-
-    if (actionCustomId === 'admin_league_phase_test') {
-      await interaction.reply({
-        content: 'Welches Ligaphasenformat soll vollständig getestet werden?',
-        components: [new ActionRowBuilder().addComponents(
-          new StringSelectMenuBuilder().setCustomId('admin_league_phase_test_select').setPlaceholder('Ligaphasentest auswählen').addOptions([
-            { value: '14', label: '14er-Liga', description: '14 Teams, 7 Spiele je Spieltag, 28 insgesamt' },
-            { value: '18', label: '18er-Liga', description: '18 Teams, 9 Spiele je Spieltag, 36 insgesamt' },
-          ])
-        )],
         flags: EPHEMERAL,
       });
       return true;

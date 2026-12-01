@@ -1,5 +1,11 @@
 'use strict';
 
+const THREE_TEAM_PAIRINGS = [
+  { matchday: 1, pairs: [[1, 2]] },
+  { matchday: 2, pairs: [[2, 3]] },
+  { matchday: 3, pairs: [[3, 1]] },
+];
+
 const NORMAL_PAIRINGS = [
   { matchday: 1, pairs: [[1, 2], [3, 4]] },
   { matchday: 2, pairs: [[1, 3], [2, 4]] },
@@ -13,6 +19,16 @@ const SIX_TEAM_PAIRINGS = [
   { matchday: 4, pairs: [[1, 3], [4, 2], [5, 6]] },
   { matchday: 5, pairs: [[1, 2], [3, 6], [4, 5]] },
 ];
+
+const PAIRINGS_BY_GROUP_SIZE = {
+  3: THREE_TEAM_PAIRINGS,
+  4: NORMAL_PAIRINGS,
+  5: SIX_TEAM_PAIRINGS.map(day => ({
+    ...day,
+    pairs: day.pairs.filter(pair => !pair.includes(6)),
+  })),
+  6: SIX_TEAM_PAIRINGS,
+};
 
 function slotEntry(group, slotNumber) {
   return group.slots.find(slot => slot.slot === slotNumber) || null;
@@ -55,7 +71,8 @@ function createMatch({ eventKey, group, matchday, matchIndex, homeSlot, awaySlot
 }
 
 function createGroupMatchdays({ eventKey, group, createdAt }) {
-  const pairings = group.slots?.length === 6 ? SIX_TEAM_PAIRINGS : NORMAL_PAIRINGS;
+  const pairings = PAIRINGS_BY_GROUP_SIZE[group.slots?.length];
+  if (!pairings) throw new Error(`Unbekannte Gruppengröße: ${group.slots?.length}`);
   return pairings.map(matchdayDefinition => ({
     matchday: matchdayDefinition.matchday,
     matches: matchdayDefinition.pairs.map(([homeSlot, awaySlot], index) => createMatch({

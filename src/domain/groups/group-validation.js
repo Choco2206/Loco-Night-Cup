@@ -18,9 +18,14 @@ function assertGroupsHaveSlots(groups, expectedSlots = 4) {
   const groupList = Object.values(groups || {});
   const byeCounts = [];
 
-  for (const group of groupList) {
-    if (!Array.isArray(group.slots) || group.slots.length !== expectedSlots) {
-      throw new Error(`Gruppe ${group.groupKey} muss genau ${expectedSlots} Slots haben.`);
+  if (Array.isArray(expectedSlots) && groupList.length !== expectedSlots.length) {
+    throw new Error('Die Anzahl der Gruppen stimmt nicht mit dem Turnierformat überein.');
+  }
+
+  for (const [index, group] of groupList.entries()) {
+    const groupSize = Array.isArray(expectedSlots) ? expectedSlots[index] : expectedSlots;
+    if (!Array.isArray(group.slots) || group.slots.length !== groupSize) {
+      throw new Error(`Gruppe ${group.groupKey} muss genau ${groupSize} Slots haben.`);
     }
 
     byeCounts.push(group.slots.filter(slot => slot.type === 'bye').length);

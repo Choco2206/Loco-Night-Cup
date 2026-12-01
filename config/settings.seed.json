@@ -191,7 +191,7 @@
   },
   "tournament": {
     "minimumRealTeams": 8,
-    "allowedSizes": [8, 12, 16, 20, 24, 28, 32],
+    "allowedSizes": [8, 12, 14, 16, 18, 20, 24, 28, 32],
     "groupSize": 4,
     "points": {
       "win": 3,
@@ -201,7 +201,9 @@
     "qualificationRules": {
       "8": "top2",
       "12": "top2_plus_2_best_thirds",
+      "14": "top2",
       "16": "top2",
+      "18": "top2",
       "20": "top2_plus_5_best_thirds_plus_1_best_fourth",
       "24": "top2_plus_4_best_thirds",
       "28": "top2_plus_2_best_thirds",

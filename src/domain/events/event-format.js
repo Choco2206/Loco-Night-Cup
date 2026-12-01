@@ -4,7 +4,7 @@ const { GTA_CUP_SIZES, isGtaCup } = require('./loco-gta-cup-config');
 
 const { FILES, readJson } = require('../../storage');
 const { createSettingsDefault } = require('../../storage/defaults');
-const { TOURNAMENT_FORMAT_SIZES, isLeaguePhaseFormat } = require('../../app/constants');
+const { TOURNAMENT_FORMAT_SIZES, TOURNAMENT_FORMATS } = require('../../app/constants');
 const { findTeamById } = require('../teams/team-service');
 const { sortPremiumEntries } = require('../premium/premium-store');
 const { findActiveBanForTeamOrManagers } = require('../checkins/checkin-ban-integration');
@@ -44,7 +44,7 @@ function getAllowedSizes(settings, event) {
 
 function groupCountForSize(size, event = null) {
   if (isBomberXLocoEvent(event)) return Number(size) / BOMBER_X_LOCO_GROUP_SIZE;
-  return isLeaguePhaseFormat(size) ? 0 : Number(size) / 4;
+  return TOURNAMENT_FORMATS[Number(size)]?.groupCount ?? Number(size) / 4;
 }
 
 function isTeamEligibleForLock(team, now) {

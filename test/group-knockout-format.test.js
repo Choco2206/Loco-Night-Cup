@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { TOURNAMENT_FORMATS, isLeaguePhaseFormat } = require('../src/app/constants');
+const { TOURNAMENT_FORMATS } = require('../src/app/constants');
 const { createSettingsDefault, createEventDefault } = require('../src/storage/defaults');
 const { groupCountForSize } = require('../src/domain/events/event-format');
 const { createGroups } = require('../src/domain/groups/group-draw');
@@ -11,7 +11,6 @@ const { getQualificationText } = require('../src/domain/groups/group-embeds');
 const { qualifyTeams } = require('../src/domain/knockout/knockout-qualification');
 const { buildKnockoutRounds } = require('../src/domain/knockout/knockout-bracket');
 const { buildKnockoutState } = require('../src/domain/knockout/knockout-service');
-const { createLeaguePhaseDraw } = require('../src/domain/league-phase/league-phase-draw');
 const { validateEvent } = require('../src/validation/events.schema');
 
 function participants(size) {
@@ -65,13 +64,45 @@ function checkBracket(teams, protectSecondRound) {
   return bracket;
 }
 
-test('20 teams draw five complete groups; 14 and 18 remain leagues', () => {
-  assert.equal(isLeaguePhaseFormat(20), false);
-  for (const size of [14, 18]) {
-    assert.equal(isLeaguePhaseFormat(size), true);
-    assert.equal(createLeaguePhaseDraw({ eventKey: 'test', participants: participants(size) }).matchdays.length, 4);
+test('14 and 18 teams draw four groups and qualify eight teams for the quarterfinal', () => {
+  for (const [size, groupSizes] of [[14, [4, 4, 3, 3]], [18, [5, 5, 4, 4]]]) {
+    const event = createEventDefault('monday');
+    event.format.size = size;
+    const field = {
+      groupCount: groupCountForSize(size, event),
+      groupSizes: TOURNAMENT_FORMATS[size].groupSizes,
+      participants: participants(size),
+    };
+    assert.equal(field.groupCount, 4);
+    event.groups.groups = createGroups({ eventKey: 'monday', field, settings: createSettingsDefault() });
+    event.groups.status = 'completed';
+    const groups = Object.values(event.groups.groups);
+    assert.deepEqual(groups.map(group => group.slots.length), groupSizes);
+    assert.equal(new Set(groups.flatMap(group => group.slots.map(slot => slot.teamId))).size, size);
+    for (const group of groups) {
+      group.status = 'completed';
+      const pairs = new Set();
+      for (const day of group.matchdays) {
+        const slots = day.matches.flatMap(match => [match.home.slot, match.away.slot]);
+        assert.equal(new Set(slots).size, slots.length);
+        for (const match of day.matches) {
+          pairs.add([match.home.slot, match.away.slot].sort().join(':'));
+          match.status = 'confirmed';
+          match.result = { homeGoals: 1, awayGoals: 0 };
+        }
+      }
+      assert.equal(pairs.size, group.slots.length * (group.slots.length - 1) / 2);
+    }
+    const { qualifiedTeams } = qualifyTeams(event);
+    assert.equal(qualifiedTeams.length, 8);
+    for (const group of groups) {
+      assert.deepEqual(qualifiedTeams.filter(team => team.groupKey === group.groupKey).map(team => team.groupRank), [1, 2]);
+    }
+    assert.equal(checkBracket(qualifiedTeams, true).firstRoundKey, 'quarter_final');
   }
-  assert.throws(() => createLeaguePhaseDraw({ eventKey: 'test', participants: participants(20) }), /14 oder 18/);
+});
+
+test('20 teams draw five complete groups', () => {
   assert.equal(groupCountForSize(20), 5);
   const groups = createGroups({ eventKey: 'test', field: { groupCount: groupCountForSize(20), participants: participants(20) }, settings: createSettingsDefault() });
   assert.deepEqual(Object.keys(groups), ['A', 'B', 'C', 'D', 'E']);

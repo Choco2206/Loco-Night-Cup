@@ -4,7 +4,7 @@ const { GTA_CUP_KEY, GTA_CUP_CHANNEL, replacesSaturdayCup } = require('../events
 
 const { SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
 
-const { EVENT_KEYS, isLeaguePhaseFormat } = require('../../app/constants');
+const { EVENT_KEYS } = require('../../app/constants');
 const { FILES, readJson, updateJson } = require('../../storage');
 const { createMessagesDefault, createSettingsDefault } = require('../../storage/defaults');
 const { collectValidRealTeams } = require('../events/event-format');
@@ -48,7 +48,7 @@ function currentFormatLabel(event) { return event.format?.size ? `${event.format
 function getValidRealTeamCount(event, now = new Date()) { return collectValidRealTeams(event, now).teams.length; }
 function getActiveTeamCount(event) { return Array.isArray(event.checkin?.activeTeamIds) ? event.checkin.activeTeamIds.length : 0; }
 function getWaitlistOverflowCount(event) { return Number(event.format?.waitlistCount || 0); }
-function drawLabelForEvent(event) { return isLeaguePhaseFormat(event.format?.size) ? 'Ligaphasen-Auslosung' : 'Gruppenauslosung'; }
+function drawLabelForEvent(event) { return event.leaguePhase?.phaseType === 'league' ? 'Ligaphasen-Auslosung' : 'Gruppenauslosung'; }
 
 function buildDeadlineMessage(eventKey, event, settings, now = new Date()) {
   const lateDeadlineText = formatTime(getLateWindowUntil(eventKey, event, settings, now));

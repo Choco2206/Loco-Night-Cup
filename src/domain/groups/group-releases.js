@@ -58,9 +58,9 @@ function groupSlots(event, groupKey = null) {
 
 function getFirstSlotStart(eventKey, event, now = new Date(), { useExistingPlanned = true } = {}) {
   if (useExistingPlanned) {
-    const groupRelease = Object.values(event.groups?.releases?.groups || {})
-      .find(release => release?.slots?.[1]?.plannedAt || release?.slots?.['1']?.plannedAt);
-    const plannedValue = groupRelease?.slots?.[1]?.plannedAt || groupRelease?.slots?.['1']?.plannedAt;
+    const plannedValue = Object.values(event.groups?.releases?.groups || {})
+      .flatMap(release => Object.values(release?.slots || {}))
+      .find(release => release?.plannedAt)?.plannedAt;
     const planned = plannedValue ? new Date(plannedValue) : null;
     if (planned && !Number.isNaN(planned.getTime())) return planned;
   }
@@ -77,9 +77,9 @@ function getFirstSlotStart(eventKey, event, now = new Date(), { useExistingPlann
   return new Date(`${datePart}T00:00:00${offset}`);
 }
 
-function createEmptySlotRelease(slot, firstPlannedAt = null) {
+function createEmptySlotRelease(plannedAt = null) {
   return {
-    status: 'not_released', plannedAt: slot === 1 ? firstPlannedAt : null,
+    status: 'not_released', plannedAt,
     releasedAt: null, inviteStartAt: null, inviteEndAt: null,
     releaseMessageIds: {}, reminderAt: null, reminderSentAt: null, reminderMessageIds: {},
     autoScoreAt: null, autoScoredAt: null,
@@ -87,7 +87,7 @@ function createEmptySlotRelease(slot, firstPlannedAt = null) {
 }
 
 function createEmptyGroupRelease(slots, firstPlannedAt = null) {
-  return { currentSlot: null, slots: Object.fromEntries(slots.map(slot => [slotKey(slot), createEmptySlotRelease(slot, firstPlannedAt)])) };
+  return { currentSlot: null, slots: Object.fromEntries(slots.map((slot, index) => [slotKey(slot), createEmptySlotRelease(index === 0 ? firstPlannedAt : null)])) };
 }
 
 function createInitialReleaseState(eventKey, event, now = new Date()) {
@@ -97,14 +97,14 @@ function createInitialReleaseState(eventKey, event, now = new Date()) {
   };
 }
 
-function normalizeSlotRelease(slot, release, firstPlannedAt) {
-  const base = createEmptySlotRelease(slot, firstPlannedAt);
+function normalizeSlotRelease(release, plannedAt) {
+  const base = createEmptySlotRelease(plannedAt);
   const normalized = { ...base, ...(release || {}) };
-  if (slot === 1 && !normalized.plannedAt) normalized.plannedAt = firstPlannedAt;
+  normalized.plannedAt = plannedAt && (normalized.plannedAt || plannedAt);
   normalized.releaseMessageIds = normalized.releaseMessageIds || {};
   normalized.reminderMessageIds = normalized.reminderMessageIds || {};
   const releasedDate = normalized.releasedAt ? new Date(normalized.releasedAt) : null;
-  if (!normalized.releasedAt || Number.isNaN(releasedDate.getTime())) return { ...base, plannedAt: slot === 1 ? normalized.plannedAt || firstPlannedAt : null };
+  if (!normalized.releasedAt || Number.isNaN(releasedDate.getTime())) return { ...base, plannedAt: normalized.plannedAt };
   normalized.status = normalized.status && normalized.status !== 'not_released' ? normalized.status : 'released';
   normalized.autoScoreAt = normalized.autoScoredAt ? null : normalized.autoScoreAt || nowIso(new Date(releasedDate.getTime() + AUTO_SCORE_DELAY_MS));
   return normalized;
@@ -118,9 +118,9 @@ function ensureReleaseState(eventKey, event, now = new Date()) {
   for (const groupKey of groupKeys(event)) {
     const previousGroup = previous.groups?.[groupKey] || {};
     const slots = {};
-    for (const slot of groupSlots(event, groupKey)) {
+    for (const [index, slot] of groupSlots(event, groupKey).entries()) {
       const prior = previousGroup.slots?.[slotKey(slot)] || previousGroup.slots?.[slot];
-      slots[slotKey(slot)] = normalizeSlotRelease(slot, prior, firstPlannedAt);
+      slots[slotKey(slot)] = normalizeSlotRelease(prior, index === 0 ? firstPlannedAt : null);
     }
     releasesByGroup[groupKey] = { currentSlot: previousGroup.currentSlot || null, slots };
   }
@@ -147,10 +147,8 @@ function nextReleasableSlot(event, groupKey) {
   for (const slot of groupSlots(event, groupKey)) {
     if (!getSlotMatches(event, groupKey, slot).length) continue;
     const release = releases.slots?.[slotKey(slot)];
-    if (release?.releasedAt) continue;
-    if (slot === 1) return 1;
-    if (isSlotComplete(event, groupKey, slot - 1)) return slot;
-    return null;
+    if (!release?.releasedAt) return slot;
+    if (!isSlotComplete(event, groupKey, slot)) return null;
   }
   return null;
 }
@@ -251,10 +249,8 @@ async function maybeReleaseNextSlot(client, eventKey, groupKeyOrNow = null, mayb
   for (const key of groupKey ? [groupKey] : groupKeys(event)) {
     const slot = nextReleasableSlot(event, key);
     if (!slot) continue;
-    if (slot === 1) {
-      const planned = new Date(getSlotRelease(event, key, 1)?.plannedAt);
-      if (planned.getTime() > now.getTime()) continue;
-    }
+    const planned = getSlotRelease(event, key, slot)?.plannedAt;
+    if (planned && new Date(planned).getTime() > now.getTime()) continue;
     if (await releaseGroupSlot(client, eventKey, key, slot, now)) released.push({ groupKey: key, slot });
   }
   return released;
@@ -365,7 +361,7 @@ function scheduleEvent(client, eventKey) {
     const nextSlot = nextReleasableSlot(current, groupKey);
     if (!nextSlot) continue;
     const release = getSlotRelease(current, groupKey, nextSlot);
-    const targetAt = nextSlot === 1 && release?.plannedAt ? release.plannedAt : nowIso();
+    const targetAt = release?.plannedAt || nowIso();
     setTimer(`${eventKey}:${groupKey}:release:${nextSlot}`, targetAt, () => maybeReleaseNextSlot(client, eventKey, groupKey).catch(error => console.error('Gruppen-Spielfreigabe fehlgeschlagen:', error)));
   }
 }

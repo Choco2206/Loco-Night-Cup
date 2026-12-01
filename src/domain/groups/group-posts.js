@@ -88,6 +88,10 @@ async function upsertMessage(channel, messageId, payload, label, { sendIfMissing
 }
 
 async function buildLiveTableImagePayload(group) {
+  if (group.slots?.length === 5) {
+    return { content: null, embeds: [buildLiveTableEmbed(group)], attachments: [], allowedMentions: { parse: [] } };
+  }
+
   const event = group.eventKey ? readEventData(group.eventKey) : null;
   const settings = readJson(FILES.settings, createSettingsDefault());
   const rows = getLiveTableRows(group);
@@ -134,6 +138,16 @@ async function buildLiveTableImagePayload(group) {
 }
 
 async function buildScheduleImagePayload(group, { includeResultButtons = true } = {}) {
+  if ([3, 5].includes(group.slots?.length)) {
+    return {
+      content: null,
+      embeds: [buildScheduleEmbed(group)],
+      attachments: [],
+      components: includeResultButtons ? [buildScheduleButtons(group)] : [],
+      allowedMentions: { parse: [] },
+    };
+  }
+
   const event = group.eventKey ? readEventData(group.eventKey) : null;
   const settings = readJson(FILES.settings, createSettingsDefault());
   let image;
