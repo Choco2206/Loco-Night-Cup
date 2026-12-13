@@ -15,6 +15,7 @@ const EVENT_WEEKDAY_INDEX = {
 const DEFAULT_TIMEZONE = 'Europe/Berlin';
 const {
   BOMBER_X_LOCO_FORMAT_SIZES,
+  SEASONAL_CUP,
   HALLOWEEN_EVENT_DATE,
   HALLOWEEN_EVENT_KEY,
   buildBomberXLocoSchedule,
@@ -206,7 +207,7 @@ function ensureEventCycle(eventKey, event, settings, now = new Date()) {
   }
   if (event.reset.resetAt !== next.resetAt) { event.reset.resetAt = next.resetAt; changed = true; }
 
-  if (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) {
+  if ((eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     if (event.status !== 'cancelled' || event.checkin?.isOpen !== false) {
       event.status = 'cancelled';
       event.checkin = { ...event.checkin, isOpen: false };
@@ -233,13 +234,13 @@ function isAfterDeadline(eventKey, event, settings, now = new Date()) { const d 
 function canUseCheckinStatus(status) { return CHECKIN_EVENT_STATUSES.includes(status); }
 
 function getCheckinWindowState(eventKey, event, settings, now = new Date()) {
-  if (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) {
+  if ((eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     return { label: 'Abgesagt', phase: 'cancelled', canJoin: false, canLeave: false };
   }
   if (replacesSaturdayCup(eventKey, event.cycle?.eventDate, now)) {
     return { label: 'Loco GTA VI Cup', phase: 'special_event', canJoin: false, canLeave: false };
   }
-  if (eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE) {
+  if (SEASONAL_CUP.enabled && eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE) {
     return { label: SEASONAL_CUP_NAME, phase: 'special_event', canJoin: false, canLeave: false };
   }
   if (['checkin_closed', 'draw_ready', 'groups', 'groups_running'].includes(event.status)) return { label: 'Geschlossen', phase: event.status, canJoin: false, canLeave: false };
