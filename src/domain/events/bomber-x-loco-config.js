@@ -13,6 +13,7 @@ const BOMBER_X_LOCO_TOURNAMENT_START_TIME = '21:00';
 const HALLOWEEN_EVENT_KEY = 'bomber_halloween';
 // Update the date and theme together for the next seasonal cup.
 const SEASONAL_CUP = Object.freeze({
+  enabled: false,
   date: '2026-12-19',
   theme: 'christmas',
 });
