@@ -10,7 +10,7 @@ const { getPublicCheckinState } = require('./checkin-service');
 const { buildCheckinMessagePayload } = require('./checkin-components');
 const { resolveHalloweenChannel } = require('./halloween-channel');
 const { getCheckinWindowState, toDateOnly } = require('./checkin-schedule');
-const { BOMBER_X_LOCO_EVENT_KEY, HALLOWEEN_EVENT_KEY, HALLOWEEN_CHECKIN_CHANNEL_ID, isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
+const { SEASONAL_CUP, HALLOWEEN_EVENT_DATE, BOMBER_X_LOCO_EVENT_KEY, HALLOWEEN_EVENT_KEY, HALLOWEEN_CHECKIN_CHANNEL_ID, isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 const {
   BOMBER_X_LOCO_CHECKIN_CHANNEL_ID,
   buildBomberXLocoPayload,
@@ -123,7 +123,9 @@ async function refreshBomberXLocoPanel({ eventKey, event, client, settings, stat
   const specialMessage = await upsertMessage(
     specialChannel,
     state.specialMainMessageId,
-    buildBomberXLocoPayload(event, settings),
+    eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled
+      ? { content: 'Der Bomber X Loco Christmas Cup findet nicht auf diesem Server statt. Am 19.12. läuft hier der reguläre Loco Night Cup.', embeds: [], components: [], files: [], allowedMentions: { parse: [] } }
+      : buildBomberXLocoPayload(event, settings),
   );
 
   const normalChannelId = settings.channels?.checkinChannelIds?.[eventKey];
@@ -229,8 +231,8 @@ async function refreshCheckinMessageNow(eventKey, client) {
       components: [],
       allowedMentions: { parse: [] },
     }
-    : eventKey === 'saturday' && event.cycle?.eventDate === '2026-12-19'
-    ? buildBomberXLocoBlockerPayload({ halloween: true, today: toDateOnly(new Date()) === '2026-12-19', channelId: HALLOWEEN_CHECKIN_CHANNEL_ID || settings.channels?.checkinChannelIds?.[HALLOWEEN_EVENT_KEY] })
+    : SEASONAL_CUP.enabled && eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE
+    ? buildBomberXLocoBlockerPayload({ halloween: true, today: toDateOnly(new Date()) === HALLOWEEN_EVENT_DATE, channelId: HALLOWEEN_CHECKIN_CHANNEL_ID || settings.channels?.checkinChannelIds?.[HALLOWEEN_EVENT_KEY] })
     : buildCheckinMessagePayload(eventKey, event, settings);
   await deleteSummaryMessageIfOpen({ channel, state, eventKey, event, settings });
   const hasStaleChannelRef = state.channelId && String(state.channelId) !== String(channel.id);
