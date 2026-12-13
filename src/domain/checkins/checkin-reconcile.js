@@ -2,7 +2,7 @@
 
 const { GTA_CUP_KEY, GTA_CUP_CHANNEL, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 
-const { SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
+const { SEASONAL_CUP, SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
 
 const { EVENT_KEYS } = require('../../app/constants');
 const { FILES, readJson, updateJson } = require('../../storage');
@@ -168,6 +168,7 @@ function repairEventCycle(eventKey, settings, now) {
 }
 
 function scheduleCheckinEvent(client, eventKey, now = new Date()) {
+  if (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled) { clearEventTimer(eventKey); return null; }
   const settings = readSettings();
   const repaired = repairEventCycle(eventKey, settings, now);
   const event = repaired.event;
@@ -416,6 +417,7 @@ async function reconcileCheckinEvent(eventKey, client = activeClient, now = new 
   const settings = readSettings();
   const repaired = repairEventCycle(eventKey, settings, now);
   const event = repaired.event;
+  if (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled) return { changed: repaired.changed, event };
   if (eventKey === HALLOWEEN_EVENT_KEY && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE
       && (repaired.changed || !event.meta?.christmasPanelRefreshedAt)) {
     await refreshCheckinMessage(eventKey, client);
@@ -429,7 +431,7 @@ async function reconcileCheckinEvent(eventKey, client = activeClient, now = new 
     if (repaired.changed) await refreshCheckinMessage(eventKey, client);
     return { changed: repaired.changed, event };
   }
-  if (eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE) {
+  if (SEASONAL_CUP.enabled && eventKey === 'saturday' && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE) {
     const today = toDateOnly(now) === HALLOWEEN_EVENT_DATE;
     if (repaired.changed || (today && !event.meta?.christmasTodayNoticeAt)) {
       const posted = await refreshCheckinMessage(eventKey, client);
