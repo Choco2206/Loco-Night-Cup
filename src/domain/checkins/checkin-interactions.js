@@ -2,7 +2,7 @@
 
 const { escapeMarkdown } = require('discord.js');
 
-const { SEASONAL_CUP_NAME, SEASONAL_CUP_ICON, SEASONAL_CUP_DISPLAY_DATE } = require('../events/bomber-x-loco-config');
+const { SEASONAL_CUP, SEASONAL_CUP_NAME, SEASONAL_CUP_ICON, SEASONAL_CUP_DISPLAY_DATE } = require('../events/bomber-x-loco-config');
 
 const { EVENT_KEYS } = require('../../app/constants');
 const { FILES, readJson } = require('../../storage');
@@ -123,6 +123,10 @@ async function handleInteraction(interaction, client) {
     return true;
   }
 
+  if (!SEASONAL_CUP.enabled && (interaction.customId === `bomber_x_loco_redirect:${HALLOWEEN_EVENT_KEY}` || parseCheckinButton(interaction.customId)?.eventKey === HALLOWEEN_EVENT_KEY)) {
+    await interaction.reply({ content: 'Der Christmas Cup findet nicht auf diesem Server statt. Bitte nutzt den regulären Samstag-Check-in.', flags: EPHEMERAL });
+    return true;
+  }
   if (interaction.customId === `bomber_x_loco_redirect:${HALLOWEEN_EVENT_KEY}`) {
     const settings = readJson(FILES.settings, createSettingsDefault());
     const channelId = HALLOWEEN_CHECKIN_CHANNEL_ID || settings.channels?.checkinChannelIds?.[HALLOWEEN_EVENT_KEY];
