@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/domain/team-of-the-tournament/ea-clubs-client.js'), 'utf8');
 function client(fetchImpl, options = {}) {
   const context = { module: { exports: {} }, URL, AbortController, setTimeout, clearTimeout,
-    fetch: fetchImpl, ...options };
+    fetch: fetchImpl, console: { warn() {} }, ...options };
   vm.runInNewContext(source, context);
   return context.module.exports;
 }
@@ -46,4 +46,31 @@ test('a 429 Retry-After also pauses subsequent queued clubs', async () => {
   });
   await Promise.all([api.getFriendlyMatches('101'), api.getFriendlyMatches('102')]);
   assert.ok(subsequent.every(at => at - limitedAt >= 990));
+});
+
+test('HTTP 403 pauses all further queued club and search requests until the cooldown expires', async () => {
+  let now = Date.now(); let calls = 0;
+  class FakeDate extends Date { static now() { return now; } }
+  const api = client(async () => {
+    calls++;
+    if (calls === 1) return { ok: false, status: 403, headers: { get: () => '600' } };
+    return { ok: true, json: async () => [] };
+  }, { Date: FakeDate });
+  const results = await Promise.allSettled([api.getFriendlyMatches('101'), api.getFriendlyMatches('102'), api.searchClubs('Example')]);
+  assert.equal(calls, 1);
+  assert.ok(results.every(result => result.status === 'rejected' && result.reason.status === 403));
+  assert.equal(results[0].reason.retryAt, now + 600000);
+  assert.equal(results[1].reason.deferred, true);
+  now += 599999;
+  await assert.rejects(api.getFriendlyMatches('103'), error => error.deferred === true);
+  assert.equal(calls, 1);
+  now += 1;
+  assert.equal((await api.getFriendlyMatches('103')).length, 0);
+  assert.equal(calls, 2);
+});
+test('HTTP 403 without Retry-After pauses for five minutes', async () => {
+  const now = Date.now();
+  class FakeDate extends Date { static now() { return now; } }
+  const api = client(async () => ({ ok: false, status: 403 }), { Date: FakeDate });
+  await assert.rejects(api.getFriendlyMatches('101'), error => error.status === 403 && error.retryAt === now + 300000);
 });

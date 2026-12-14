@@ -448,6 +448,7 @@ async function captureOnceInternal(eventKey, requestedMatch) {
   const matches = [];
   const errors = [];
   const queries = [];
+  let retryAt = 0;
   for (const team of linked) {
     try {
       const response = await getFriendlyMatches(team.eaClub.clubId, team.eaClub.platform, 50, { fresh: true });
@@ -455,6 +456,7 @@ async function captureOnceInternal(eventKey, requestedMatch) {
       queries.push(historyDiagnostic(team, response));
     } catch (error) {
       errors.push(`${team.clubName || team.id}: ${error.message}`);
+      if (error.status === 403) retryAt = Math.max(retryAt, Number(error.retryAt) || 0);
     }
   }
   const candidates = ownCapture
@@ -499,7 +501,7 @@ async function captureOnceInternal(eventKey, requestedMatch) {
       .filter(row => String(row.lncMatchId) === String(lncMatch.id));
     if (rows.length) {
       const missing = linked.filter(team => !rows.some(row => String(row.teamId) === String(team.id)));
-      return { captured: !missing.length, reason: 'partial_player_data', candidate, rows, linked,
+      return { captured: !missing.length, reason: 'partial_player_data', candidate, rows, linked, retryAt,
         detail: [`Spielerwerte einzeln gespeichert. Noch fehlend: ${missing.map(team => team.clubName || team.id).join(', ') || 'keine'}.`,
           ...queries, candidateDiagnostics(matches, lncMatch, linked, excludedIds), ...errors].join('\n') };
     }
@@ -538,10 +540,15 @@ async function captureOnceInternal(eventKey, requestedMatch) {
     if (!missingTeams.length && rows.length) {
       return { captured: true, candidate: merged, rows, linked, fallback: selected.fallback, decisionMatchId: selected.decisionMatchId || ownCapture?.decisionMatchId };
     }
-    return { captured: false, reason: rows.length ? 'partial_player_data' : 'no_player_data',
+    return { captured: false, reason: rows.length ? 'partial_player_data' : 'no_player_data', retryAt,
       detail: `EA-Spiel ${eaMatchId(merged)} gefunden. Keine verwertbaren Spielerwerte für: ${missingTeams.map(team => team.clubName || team.id).join(', ')}. Vorhandene Werte bleiben gespeichert.`, linked };
   }
-  return { captured: false, reason: errors.length ? 'ea_request_failed' : 'match_not_found',
+  if (!queries.length && retryAt) {
+    return { captured: false, reason: 'ea_access_paused', retryAt, linked,
+      detail: ['EA-Zugriff verweigert (HTTP 403). Die EA-Historien konnten nicht abgerufen werden; es ist keine Aussage über vorhandene Matches möglich.',
+        `Nächste EA-Abfrage frühestens: <t:${Math.ceil(retryAt / 1000)}:t>.`, ...errors].join('\n') };
+  }
+  return { captured: false, reason: errors.length ? 'ea_request_failed' : 'match_not_found', retryAt,
     detail: [
       `EA-Historien: ${queries.join('; ') || 'keine erfolgreiche Antwort'}.`,
       `Unterschiedliche EA-Match-IDs insgesamt: ${new Set(matches.map(eaMatchId)).size} (nicht die Anzahl passender Begegnungen).`,
@@ -562,7 +569,7 @@ function scheduleRatingCapture(eventKey, lncMatch) {
   if (captureTimers.has(key)) return false;
   let attempt = 0; let firstWarningSent = false;
   const run = async () => {
-    let lastError = null; let lastDetail = null;
+    let lastError = null; let lastDetail = null; let retryAt = 0;
     try {
       const result = await captureOnce(eventKey, lncMatch);
       if (result.captured) {
@@ -580,9 +587,10 @@ function scheduleRatingCapture(eventKey, lncMatch) {
         captureTimers.delete(key); return;
       }
       lastDetail = result.detail;
+      retryAt = result.retryAt || 0;
       if (['no_linked_teams', 'bye_or_non_real_match', 'forfeit'].includes(result.reason)) { captureTimers.delete(key); return; }
     } catch (error) {
-      lastError = error; console.warn(`[tott] EA-Daten konnten für ${key} nicht geladen werden: ${error.message}`);
+      lastError = error; retryAt = Number(error.retryAt) || 0; console.warn(`[tott] EA-Daten konnten für ${key} nicht geladen werden: ${error.message}`);
     }
     attempt += 1;
     if (!firstWarningSent) {
@@ -598,7 +606,7 @@ function scheduleRatingCapture(eventKey, lncMatch) {
         lastError ? `Letzter EA-Fehler: **${lastError.message}**` : (lastDetail || 'EA hat kein eindeutig passendes Match geliefert.')].join('\n'));
       captureTimers.delete(key); return;
     }
-    const timer = setTimeout(run, RETRY_DELAYS_MS[attempt]);
+    const timer = setTimeout(run, Math.max(RETRY_DELAYS_MS[attempt], retryAt - Date.now()));
     if (typeof timer.unref === 'function') timer.unref(); captureTimers.set(key, timer);
   };
   captureTimers.set(key, true); run(); return true;

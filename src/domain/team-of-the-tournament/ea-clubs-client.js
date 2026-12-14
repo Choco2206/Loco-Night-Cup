@@ -6,9 +6,11 @@ const REQUEST_TIMEOUT_MS = 25000;
 const MIN_REQUEST_GAP_MS = 750;
 const FRIENDLY_CACHE_TTL_MS = 60000;
 const MAX_REQUEST_ATTEMPTS = 3;
+const FORBIDDEN_COOLDOWN_MS = 5 * 60 * 1000;
 
 let queueTail = Promise.resolve();
 let nextRequestAt = 0;
+let forbiddenUntil = 0;
 const friendlyCache = new Map();
 const friendlyInFlight = new Map();
 let diagnostics = null;
@@ -26,10 +28,31 @@ function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+function forbiddenError(deferred = false) {
+  const error = new Error(deferred
+    ? 'EA-Zugriff wegen HTTP 403 vorübergehend pausiert; keine neue Anfrage gesendet.'
+    : 'EA Clubs antwortet mit HTTP 403 (Zugriff verweigert).');
+  error.status = 403;
+  error.retryAt = forbiddenUntil;
+  error.deferred = deferred;
+  return error;
+}
+
+function retryAfterMs(response, fallback) {
+  const value = response.headers?.get?.('retry-after');
+  if (!value) return fallback;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const until = Date.parse(value);
+  return Number.isFinite(until) ? Math.max(0, until - Date.now()) : fallback;
+}
+
 async function runQueued(task) {
   const run = async () => {
+    if (Date.now() < forbiddenUntil) throw forbiddenError(true);
     const waitMs = Math.max(0, nextRequestAt - Date.now());
     if (waitMs) await sleep(waitMs);
+    if (Date.now() < forbiddenUntil) throw forbiddenError(true);
     try {
       return await task();
     } finally {
@@ -56,6 +79,7 @@ function browserHeaders() {
 }
 
 async function fetchJson(url, context = {}) {
+  if (Date.now() < forbiddenUntil) throw forbiddenError(true);
   let lastError = null;
   for (let attempt = 1; attempt <= MAX_REQUEST_ATTEMPTS; attempt += 1) {
     const startedAt = Date.now();
@@ -71,6 +95,11 @@ async function fetchJson(url, context = {}) {
             signal: controller.signal,
           });
           if (!response.ok) {
+            if (response.status === 403) {
+              forbiddenUntil = Date.now() + Math.max(FORBIDDEN_COOLDOWN_MS, retryAfterMs(response, FORBIDDEN_COOLDOWN_MS));
+              console.warn(`[ea-clubs] HTTP 403: EA-Zugriff verweigert; weitere Anfragen pausiert bis ${new Date(forbiddenUntil).toISOString()}.`);
+              throw forbiddenError();
+            }
             if (response.status === 429) {
               const retryAfter = response.headers?.get?.('retry-after');
               const seconds = Number(retryAfter);
@@ -95,7 +124,7 @@ async function fetchJson(url, context = {}) {
         ? new Error(`EA Clubs hat nach ${Math.round(REQUEST_TIMEOUT_MS / 1000)} Sekunden nicht geantwortet.`)
         : error;
       emitDiagnostic({
-        type: error?.name === 'AbortError' ? 'request_timeout' : 'request_failed',
+        type: error?.deferred ? 'request_deferred' : error?.name === 'AbortError' ? 'request_timeout' : 'request_failed',
         attempt,
         durationMs: Date.now() - startedAt,
         error: String(lastError?.message || lastError),

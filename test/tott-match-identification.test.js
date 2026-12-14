@@ -261,3 +261,19 @@ test('independent lookup rejects wrong scores and ambiguous games', async () => 
     assert.equal(h.event.ceremony, undefined);
   }
 });
+
+test('403 with no successful history is an access error, not a missing match, and can recover later', async () => {
+  const h = setup();
+  const retryAt = Date.now() + 300000;
+  const forbidden = Object.assign(new Error('HTTP 403'), { status: 403, retryAt });
+  h.respond({ 101: forbidden, 102: forbidden });
+  const result = await h.api.captureOnceForTest('test', h.lnc);
+  assert.equal(result.captured, false);
+  assert.equal(result.reason, 'ea_access_paused');
+  assert.equal(result.retryAt, retryAt);
+  assert.match(result.detail, /keine Aussage über vorhandene Matches/);
+  assert.equal(h.event.ceremony, undefined);
+  h.respond({ 101: [match()], 102: [match()] });
+  assert.equal((await h.api.captureOnceForTest('test', h.lnc)).captured, true);
+  assert.equal(h.event.ceremony.teamOfTheTournament.performances.length, 2);
+});
