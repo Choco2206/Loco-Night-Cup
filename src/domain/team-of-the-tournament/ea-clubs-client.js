@@ -179,6 +179,32 @@ async function resolveClub(clubName, platform = DEFAULT_PLATFORM) {
   throw new Error(`EA-Clubname **${cleanName}** ist nicht eindeutig. Bitte gib den Namen exakt wie in EA FC ein.`);
 }
 
+
+// Read-only fallback: only previously imported match reports, never forwards requests to EA.
+async function getConnectMatches(clubId, platform, limit) {
+  const env = typeof process === 'undefined' ? {} : process.env;
+  const token = env.LOCO_EA_CONNECT_READ_TOKEN;
+  if (!token || !env.LOCO_EA_CONNECT_URL) return null;
+  try {
+    const url = new URL('/v1/matches', env.LOCO_EA_CONNECT_URL);
+    if (url.protocol !== 'https:' || url.username || url.password) return null;
+    const id = String(clubId);
+    for (const [k,v] of Object.entries({clubId:id,platform,matchType:'friendlyMatch',limit:String(Math.min(200, Math.max(1, Number(limit)||50)))})) url.searchParams.set(k,v);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
+    if (typeof timeout.unref === 'function') timeout.unref();
+    try {
+      const r = await fetch(url, {headers:{accept:'application/json',authorization:'Bearer '+token},signal:controller.signal,redirect:'error'});
+      if (!r.ok) return null;
+      const data = await r.json();
+      if (String(data.clubId)!==id || data.platform!==platform || data.matchType!=='friendlyMatch' || !['authorized-json','licensed-provider'].includes(data.source) || !Array.isArray(data.matches)) return null;
+      // Do not ingest incomplete test transcriptions or records belonging to another club.
+      const matches = data.matches.filter(m => !m.manualImport && typeof m.matchId==='string' && /^\d+$/.test(m.matchId) && Number.isFinite(Number(m.timestamp)) && m.clubs?.[id] && m.players?.[id] && Object.keys(m.clubs).length===2 && Object.keys(m.clubs).every(c=>m.players[c]&&Object.keys(m.players[c]).length>0));
+      return matches.length ? matches : null;
+    } finally { clearTimeout(timeout); }
+  } catch { return null; }
+}
+
 async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResultCount = 50, options = {}) {
   const cacheKey = `${platform}:${clubId}:${maxResultCount}`;
   if (friendlyInFlight.has(cacheKey)) return friendlyInFlight.get(cacheKey);
@@ -196,7 +222,8 @@ async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResult
   }
 
   const work = (async () => {
-  const payload = await requestJson('clubs/matches', {
+  let payload;
+  try { payload = await requestJson('clubs/matches', {
     platform,
     clubIds: clubId,
     matchType: 'friendlyMatch',
@@ -205,7 +232,12 @@ async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResult
     operation: 'friendly_matches',
     clubId: String(clubId),
     platform,
-  });
+  }); } catch (error) {
+    const stored = await getConnectMatches(clubId, platform, maxResultCount);
+    if (!stored) throw error;
+    emitDiagnostic({type:'connect_cache_hit',operation:'friendly_matches',clubId:String(clubId),platform,matchCount:stored.length});
+    payload = stored;
+  }
   const matches = Array.isArray(payload) ? payload : payload?.matches;
   if (!Array.isArray(matches)) {
     throw new Error('EA lieferte keine gültige Spielliste (unerwartetes Antwortformat statt leerer Historie).');
