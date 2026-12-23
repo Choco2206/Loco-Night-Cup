@@ -5,3 +5,5 @@ data/settings/settings.json
 data/team-of-the-tournament/
 test-tott-render.png
 data/tickets.json
+__pycache__/
+*.pyc

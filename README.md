@@ -58,3 +58,14 @@ Der interne Service `rebuildPowerRankingForTournament(tournamentId, { client, ev
 ### Storage-Migration
 
 Beim Start legt `initializeStorage()` fehlende Power-Ranking-Daten und Message-Referenzen an. Das Format wird durch `src/validation/power-ranking.schema.js` validiert. Der tägliche Cup-Reset verändert `data/power-ranking.json` nicht.
+
+
+## EA-Abfragen über Python
+
+Teamregistrierung, Änderungen der EA-Clubverknüpfung, Admin-EA-Tests und TOTT-Abrufe nutzen denselben EA-Client. Dieser ruft EA direkt über `ea_transport.py` mit Python-urllib ab. Das Dockerfile installiert Python im bestehenden Bot-Dienst. Ein neuer Railway-Dienst, IPRoyal oder EA Connect ist für diesen Abruf nicht erforderlich; alte Proxy- und Connect-Variablen werden nicht verwendet und nicht an Python übergeben.
+
+Beim Start prüft der Bot Python, bevor er sich bei Discord anmeldet. Die bestehende Warteschlange, Begrenzung gleichzeitiger Abrufe, Cache, TOTT-Diagnosen und Pausen nach HTTP 403/429 bleiben aktiv. EA liefert maximal zehn aktuelle Spiele pro Abruf. Timeouts oder ungültige Antworten sind Fehler und keine leeren Historien.
+
+Die Spielzuordnung prüft weiterhin Club-IDs, Zeitfenster, Ergebnis und bereits verwendete Match-IDs. Eine erfolgreiche Verbindung korrigiert keine veralteten Clubverknüpfungen. Bestehende Teams und Wertungen bleiben auf dem vorhandenen `/app/data`-Volume.
+
+Prüfung: `npm run test:ea`, `npm run lint`, `python3 -m unittest discover -s test -p '*_transport_test.py'`. Der Railway-Test prüft die Suche nach Loco Squad und Rote Teufel eC, rohe Spielerstatistiken sowie die TOTT-Verarbeitung ohne echte Ergebnisänderung.

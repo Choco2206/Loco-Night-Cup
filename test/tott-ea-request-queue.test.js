@@ -7,7 +7,7 @@ const path = require('node:path');
 const source = fs.readFileSync(path.join(__dirname, '../src/domain/team-of-the-tournament/ea-clubs-client.js'), 'utf8');
 function client(fetchImpl, options = {}) {
   const context = { module: { exports: {} }, URL, AbortController, setTimeout, clearTimeout,
-    fetch: fetchImpl, console: { warn() {} }, ...options };
+    fetch: () => { throw Error('Direct JavaScript fetch must not be used'); }, require: name => { if(name.includes('ea-python-transport')) return {fetchWithPython: fetchImpl,checkPython:async()=>({proxyEnabled:false})}; throw Error('Unexpected dependency '+name); }, console: { warn() {} }, ...options };
   vm.runInNewContext(source, context);
   return context.module.exports;
 }

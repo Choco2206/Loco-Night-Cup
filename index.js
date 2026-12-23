@@ -117,6 +117,8 @@ async function main() {
     return;
   }
 
+  await require('./src/infrastructure/ea-python-transport').checkPython();
+
   const client = new Client({
     intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages, GatewayIntentBits.MessageContent],
     partials: [Partials.Channel],
