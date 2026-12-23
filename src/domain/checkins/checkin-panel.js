@@ -1,5 +1,7 @@
 'use strict';
 
+const { isChristmasCooperation, buildChristmasCooperationPayload } = require('../events/christmas-cooperation');
+
 const { isGtaCupCancelled, GTA_CUP_CHANNEL, GTA_CUP_KEY, isGtaCup, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 const { buildGtaPaymentPayload } = require('./gta-cup-payment-panel');
 
@@ -9,7 +11,7 @@ const { createMessagesDefault, createSettingsDefault } = require('../../storage/
 const { getPublicCheckinState } = require('./checkin-service');
 const { buildCheckinMessagePayload } = require('./checkin-components');
 const { resolveHalloweenChannel } = require('./halloween-channel');
-const { getCheckinWindowState, toDateOnly } = require('./checkin-schedule');
+const { getCheckinWindowState, getEventDateValue, toDateOnly } = require('./checkin-schedule');
 const { SEASONAL_CUP, HALLOWEEN_EVENT_DATE, BOMBER_X_LOCO_EVENT_KEY, HALLOWEEN_EVENT_KEY, HALLOWEEN_CHECKIN_CHANNEL_ID, isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 const {
   BOMBER_X_LOCO_CHECKIN_CHANNEL_ID,
@@ -216,7 +218,9 @@ async function refreshCheckinMessageNow(eventKey, client) {
 
   const gtaCancelled = isGtaCup(event) && isGtaCupCancelled();
   const saturdayChannelId = settings.channels?.checkinChannelIds?.saturday;
-  const payload = gtaCancelled
+  const payload = isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, new Date(), settings))
+    ? buildChristmasCooperationPayload()
+    : gtaCancelled
     ? {
       content: '🌴 **Der Loco GTA VI Cup am 28.11.2026 ist abgesagt.** Stattdessen findet der reguläre Loco Night Cup statt.'
         + (saturdayChannelId ? ` Zum Check-in: <#${saturdayChannelId}>.` : ''),

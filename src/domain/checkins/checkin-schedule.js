@@ -1,5 +1,7 @@
 'use strict';
 
+const { isChristmasCooperation } = require('../events/christmas-cooperation');
+
 const { isGtaCupCancelled, GTA_CUP_KEY, GTA_CUP_DATE, GTA_CUP_SIZES, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 
 const { SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
@@ -207,7 +209,7 @@ function ensureEventCycle(eventKey, event, settings, now = new Date()) {
   }
   if (event.reset.resetAt !== next.resetAt) { event.reset.resetAt = next.resetAt; changed = true; }
 
-  if ((eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
+  if (isChristmasCooperation(eventKey, planned.eventDate) || (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     if (event.status !== 'cancelled' || event.checkin?.isOpen !== false) {
       event.status = 'cancelled';
       event.checkin = { ...event.checkin, isOpen: false };
@@ -234,6 +236,9 @@ function isAfterDeadline(eventKey, event, settings, now = new Date()) { const d 
 function canUseCheckinStatus(status) { return CHECKIN_EVENT_STATUSES.includes(status); }
 
 function getCheckinWindowState(eventKey, event, settings, now = new Date()) {
+  if (isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, now, settings))) {
+    return { label: 'Bomber × Loco Christmas Cup', phase: 'special_event', canJoin: false, canLeave: false };
+  }
   if ((eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     return { label: 'Abgesagt', phase: 'cancelled', canJoin: false, canLeave: false };
   }
