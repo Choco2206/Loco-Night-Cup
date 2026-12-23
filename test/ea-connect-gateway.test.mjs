@@ -26,6 +26,19 @@ test('member statistics use singular clubId and proxy rejection is distinct from
   await assert.rejects(denied.request('clubs/matches',query()),e=>e.status===502&&e.upstreamStatus===null&&e.code==='EA_PROXY_TUNNEL_DENIED'&&e.proxyStatus===403);
 });
 
+test('prepared Python transport uses private authenticated calls and retains gateway caching and archive', async t => {
+  const dataDir = await temp(t), calls=[];
+  const gateway=makeEaGateway({dataDir,gapMs:0,transportUrl:'http://ea-python-transport.railway.internal:8080',transportToken:'r'.repeat(32),proxyUrl:'http://user:password@proxy.example:12321',fetchImpl:async(url,options)=>{calls.push({url,options});return Response.json([match()]);}});
+  const result=await gateway.request('clubs/matches',query());
+  assert.equal(result.data[0].matchId,'1001');
+  assert.equal(calls[0].url.origin,'http://ea-python-transport.railway.internal:8080');
+  assert.equal(calls[0].options.headers.authorization,'Bearer '+'r'.repeat(32));
+  assert.equal(calls[0].options.proxy,undefined);
+  assert.equal(gateway.status().transport,'python-proxy');
+  await gateway.request('clubs/matches',query());assert.equal(calls.length,1);
+  assert.throws(()=>makeEaGateway({dataDir,transportUrl:'http://public.example',transportToken:'r'.repeat(32)}),/private Railway/);
+});
+
 test('gateway coalesces concurrent match reads, caches, archives and preserves per-club player data', async t => {
   const dataDir = await temp(t); let calls = 0; let clock = Date.now();
   const gateway = makeEaGateway({dataDir, gapMs: 0, now: () => clock, fetchImpl: async () => {calls++; return Response.json([match(String(calls))]);}});

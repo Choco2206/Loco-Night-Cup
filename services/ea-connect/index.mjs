@@ -38,7 +38,11 @@ async function readBody(req) {
 }
 function send(res,status,value,headers={}) { res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(value)); }
 const importAssets = {"/":{"content":"<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Loco EA Connect</title><link rel=\"stylesheet\" href=\"/import.css\"><main><h1>Loco EA Connect</h1><p>Freigegebene Spielberichte importieren</p><form id=\"import\"><label>Club-ID<input id=\"club\" required pattern=\"[0-9]{1,20}\" inputmode=\"numeric\" placeholder=\"20835\"></label><label>Plattform<select id=\"platform\"><option value=\"common-gen5\">PS5 / Xbox Series / PC</option><option value=\"common-gen4\">PS4 / Xbox One</option></select></label><label>Spieltyp<select id=\"type\"><option value=\"friendlyMatch\">Freundschaft / Liga / Cup</option><option value=\"leagueMatch\">EA-Liga</option><option value=\"playoffMatch\">EA-Playoff</option></select></label><label>Schreibschlüssel (CONNECT_WRITE_TOKEN aus Railway)<input id=\"token\" type=\"password\" required autocomplete=\"off\"></label><label>JSON-Datei<input id=\"file\" type=\"file\" accept=\".json,application/json\"></label><label>Oder JSON-Text<textarea id=\"json\" rows=\"7\" placeholder=\"Vollständige Spielberichte als JSON\"></textarea></label><label class=\"check\"><input id=\"authorized\" type=\"checkbox\" required> Ich bin zur Verwendung und Speicherung dieser Daten berechtigt.</label><button>Spielberichte importieren</button><output id=\"result\" aria-live=\"polite\"></output></form></main><script src=\"/import.js\" defer></script></html>","type":"text/html; charset=utf-8"},"/import.css":{"content":"*{box-sizing:border-box}body{margin:0;background:#111014;color:#f5f2f4;font:16px system-ui,sans-serif}main{max-width:660px;margin:32px auto;padding:24px}h1{font-size:30px;margin:0;color:#e3b758}p{color:#bdb8c1;margin:8px 0 24px}form{display:grid;gap:14px}label{display:grid;gap:6px}input,select,textarea,button{font:inherit;color:inherit;background:#211e25;border:1px solid #554f58;border-radius:8px;padding:12px;width:100%}textarea{resize:vertical}.check{display:flex;align-items:flex-start;gap:10px}.check input{width:auto;margin-top:5px}button{background:#e3b758;color:#13100b;font-weight:700;cursor:pointer}button:disabled{opacity:.5}output{white-space:pre-wrap;overflow-wrap:anywhere}","type":"text/css; charset=utf-8"},"/import.js":{"content":"'use strict';const el=id=>document.getElementById(id);el('import').addEventListener('submit',async e=>{e.preventDefault();const button=e.target.querySelector('button');const result=el('result');button.disabled=true;result.textContent='Import läuft …';try{const file=el('file').files[0];if(file&&file.size>5*1024*1024)throw Error('Datei ist größer als 5 MiB.');const input=file?await file.text():el('json').value;const value=JSON.parse(input);const matches=Array.isArray(value)?value:value.matches;if(!Array.isArray(matches)||!matches.length)throw Error('Keine Spielberichte in der JSON-Datei.');if(matches.some(m=>m.manualImport))throw Error('Unvollständige Testberichte sind nicht zulässig.');const clubId=el('club').value.trim();const url=new URL('/v1/import',location.origin);for(const [k,v] of Object.entries({clubId,platform:el('platform').value,matchType:el('type').value}))url.searchParams.set(k,v);const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+el('token').value},body:JSON.stringify({source:'authorized-json',matches}),redirect:'error'});const body=await response.json();if(!response.ok)throw Error(body.error||'HTTP '+response.status);result.textContent='Erfolgreich: '+body.added+' neue, '+(body.replaced||0)+' vervollständigte, '+body.total+' gespeicherte Spiele.';el('token').value='';}catch(err){result.textContent='Import fehlgeschlagen: '+err.message;}finally{button.disabled=false;}});","type":"application/javascript; charset=utf-8"}};
-export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fetch, gapMs = 1000, now = Date.now}) {
+export function makeEaGateway({dataDir, proxyUrl = '', transportUrl = '', transportToken = '', fetchImpl = globalThis.fetch, gapMs = 1000, now = Date.now}) {
+  if (transportUrl) {
+    const url = new URL(transportUrl);
+    if (url.protocol !== 'http:' || !url.hostname.endsWith('.railway.internal') || url.username || url.password || transportToken.length < 32) throw new Error('Python transport requires a private Railway URL and an authentication token');
+  }
   if (proxyUrl) {
     let proxy; try { proxy = new URL(proxyUrl); } catch { throw new Error('EA_PROXY_URL is invalid'); }
     if (!['http:', 'https:'].includes(proxy.protocol) || !proxy.hostname) throw new Error('EA_PROXY_URL must use HTTP or HTTPS');
@@ -103,12 +107,12 @@ export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fe
       if (now() < blockedUntil) throw failure(503, blockedStatus, 'EA_ACCESS_PAUSED', 'EA access is paused after a rejected request', blockedUntil);
       if (nextAt > now()) await pause(nextAt - now());
       if (now() < blockedUntil) throw failure(503, blockedStatus, 'EA_ACCESS_PAUSED', 'EA access is paused after a rejected request', blockedUntil);
-      const url = new URL('https://proclubs.ea.com/api/fc/' + path);
+      const url = transportUrl ? new URL('/v1/ea/' + path, transportUrl) : new URL('https://proclubs.ea.com/api/fc/' + path);
       for (const [key, value] of Object.entries(spec.params)) url.searchParams.set(key, String(value));
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 20000);
+      const timer = setTimeout(() => controller.abort(), transportUrl ? 30000 : 20000);
       try {
-        const response = await fetchImpl(url, {headers: {accept: 'application/json'}, signal: controller.signal, redirect: 'error', ...(proxyUrl ? {proxy: proxyUrl} : {})});
+        const response = await fetchImpl(url, {headers: {accept: 'application/json', ...(transportUrl ? {authorization:'Bearer '+transportToken} : {})}, signal: controller.signal, redirect: 'error', ...(!transportUrl && proxyUrl ? {proxy: proxyUrl} : {})});
         if (!response.ok) {
           if (response.status === 403 || response.status === 429) {
             blockedStatus = response.status;
@@ -135,7 +139,7 @@ export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fe
     const task = tail.then(run, run); tail = task.catch(() => {}); return task;
   }
   return {
-    status: () => ({transport: proxyUrl ? 'proxy' : 'direct', lastSuccessAt, lastFailure, retryAt: blockedUntil > now() ? blockedUntil : null, cacheEntries: cache.size}),
+    status: () => ({transport: transportUrl ? 'python-proxy' : proxyUrl ? 'proxy' : 'direct', lastSuccessAt, lastFailure, retryAt: blockedUntil > now() ? blockedUntil : null, cacheEntries: cache.size}),
     async request(path, params) {
       const spec = requestSpec(path, params), cacheKey = path + '?' + new URLSearchParams(spec.params);
       let result;
@@ -157,8 +161,8 @@ export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fe
   };
 }
 
-export function makeServer({dataDir,readToken,writeToken,syncToken,proxyUrl = '',fetchImpl = globalThis.fetch, gapMs = 1000}) {
-  const ea = makeEaGateway({dataDir, proxyUrl, fetchImpl, gapMs});
+export function makeServer({dataDir,readToken,writeToken,syncToken,proxyUrl = '',transportUrl = '',fetchImpl = globalThis.fetch, gapMs = 1000}) {
+  const ea = makeEaGateway({dataDir, proxyUrl, transportUrl, transportToken:readToken, fetchImpl, gapMs});
   const queue=new Map(), buckets=new Map();
   function limit(name,max) {const now=Date.now(); let b=buckets.get(name);if(!b||now-b.start>=60000){b={start:now,count:0};buckets.set(name,b);}return ++b.count<=max;}
   async function load(file) {try{return JSON.parse(await readFile(file,'utf8'));}catch(e){if(e.code==='ENOENT')return {updatedAt:null,matches:[]};throw e;}}
@@ -203,7 +207,7 @@ export function makeServer({dataDir,readToken,writeToken,syncToken,proxyUrl = ''
   }catch(e){const status=e.status||500;if(status===500)console.error('Storage/server error:',e.name,e.code||'');if(!res.headersSent)send(res,status,{error:status===500?'Internal error':e.message,...(e.code?{code:e.code,upstreamStatus:e.upstreamStatus,retryAt:e.retryAt||null}:{})},e.retryAt?{'Retry-After':String(Math.max(1,Math.ceil((e.retryAt-Date.now())/1000)))}:{});else res.end();}});
 }
 if(import.meta.main || (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)){
- const server=makeServer({dataDir:process.env.DATA_DIR||'/data',readToken:process.env.CONNECT_READ_TOKEN,writeToken:process.env.CONNECT_WRITE_TOKEN,syncToken:process.env.CONNECT_SECRETARY_SYNC_TOKEN,proxyUrl:proxyFromEnv(process.env)});
+ const server=makeServer({dataDir:process.env.DATA_DIR||'/data',readToken:process.env.CONNECT_READ_TOKEN,writeToken:process.env.CONNECT_WRITE_TOKEN,syncToken:process.env.CONNECT_SECRETARY_SYNC_TOKEN,proxyUrl:proxyFromEnv(process.env),transportUrl:process.env.EA_PYTHON_TRANSPORT_URL||''});
  server.listen(Number(process.env.PORT||3000),'0.0.0.0',()=>console.log('Loco EA Connect ready: ea-gateway'));
 }
 
