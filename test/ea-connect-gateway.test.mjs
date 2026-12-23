@@ -17,6 +17,15 @@ test('separate proxy credentials are encoded safely, incomplete credentials are 
   assert.throws(() => proxyFromEnv({EA_PROXY_USERNAME:'user'}), /Both/);
 });
 
+test('member statistics use singular clubId and proxy rejection is distinct from an EA response', async t => {
+  const dataDir = await temp(t); let called;
+  const gateway = makeEaGateway({dataDir,gapMs:0,fetchImpl:async url=>{called=url;return Response.json({members:[{name:'Test',proHeight:'180'}]});}});
+  const result = await gateway.request('members/stats',new URLSearchParams({clubId:'20835'}));
+  assert.equal(result.data.members[0].name,'Test');assert.equal(called.searchParams.get('clubId'),'20835');assert.equal(called.searchParams.has('clubIds'),false);
+  const denied = makeEaGateway({dataDir,gapMs:0,fetchImpl:async()=>{throw Object.assign(new Error('Proxy denied'),{code:'ERR_PROXY_TUNNEL',status:403});}});
+  await assert.rejects(denied.request('clubs/matches',query()),e=>e.status===502&&e.upstreamStatus===null&&e.code==='EA_PROXY_TUNNEL_DENIED'&&e.proxyStatus===403);
+});
+
 test('gateway coalesces concurrent match reads, caches, archives and preserves per-club player data', async t => {
   const dataDir = await temp(t); let calls = 0; let clock = Date.now();
   const gateway = makeEaGateway({dataDir, gapMs: 0, now: () => clock, fetchImpl: async () => {calls++; return Response.json([match(String(calls))]);}});
