@@ -62,6 +62,11 @@ export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fe
       if (!name || name.length > 100) throw failure(400, null, 'INVALID_CLUB_NAME', 'Club name must contain 1–100 characters');
       return {params: {platform, clubName: name}, ttl: 300000};
     }
+    if (path === 'members/stats') {
+      const clubId = params.get('clubId') || '';
+      if (!/^[0-9]{1,20}$/.test(clubId)) throw failure(400, null, 'INVALID_CLUB_ID', 'One numeric clubId value is required');
+      return {params: {platform, clubId}, ttl: 300000};
+    }
     if (path === 'clubs/info' || path === 'clubs/matches') {
       const clubId = params.get('clubIds') || '';
       if (!/^\d{1,20}$/.test(clubId)) throw failure(400, null, 'INVALID_CLUB_ID', 'One numeric clubIds value is required');
@@ -114,11 +119,14 @@ export function makeEaGateway({dataDir, proxyUrl = '', fetchImpl = globalThis.fe
         let payload; try { payload = await response.json(); } catch { throw failure(502, null, 'INVALID_EA_JSON', 'EA did not return valid JSON'); }
         if ((path === 'clubs/matches' || path === 'allTimeLeaderboard/search') && !Array.isArray(payload)) throw failure(502, null, 'INVALID_EA_RESPONSE', 'EA returned an unexpected response');
         if (path === 'clubs/info' && (!payload || Array.isArray(payload) || typeof payload !== 'object' || !payload[spec.params.clubIds])) throw failure(404, null, 'EA_CLUB_NOT_FOUND', 'EA club ID was not found');
+        if (path === 'members/stats' && (!payload || !Array.isArray(payload.members))) throw failure(502, null, 'INVALID_EA_RESPONSE', 'EA returned an unexpected members response');
         if (path === 'clubs/matches') payload = await archive(spec, payload);
         lastSuccessAt = new Date(now()).toISOString(); lastFailure = null;
         return {source: 'ea-api', updatedAt: lastSuccessAt, stale: false, data: payload};
       } catch(error) {
-        const safe = error?.status && error?.code ? error : failure(502, Number(error?.status) || null, error?.name === 'AbortError' ? 'EA_TIMEOUT' : 'EA_TRANSPORT_ERROR', error?.name === 'AbortError' ? 'EA request timed out' : 'EA connection failed; check proxy settings and credentials');
+        const safe = error?.status && error?.code && Object.hasOwn(error, 'upstreamStatus') ? error
+          : error?.code === 'ERR_PROXY_TUNNEL' ? Object.assign(failure(502, null, 'EA_PROXY_TUNNEL_DENIED', 'IPRoyal refused the HTTPS tunnel (HTTP ' + (Number(error.status)||'unknown') + ')'), {proxyStatus:Number(error.status)||null})
+          : failure(502, null, error?.name === 'AbortError' ? 'EA_TIMEOUT' : 'EA_TRANSPORT_ERROR', error?.name === 'AbortError' ? 'EA request timed out' : 'EA connection failed; check proxy settings and credentials');
         lastFailure = {at: new Date(now()).toISOString(), code: safe.code, upstreamStatus: safe.upstreamStatus, retryAt: safe.retryAt};
         console.warn('[ea-connect]', JSON.stringify({path, ...lastFailure}));
         throw safe;
