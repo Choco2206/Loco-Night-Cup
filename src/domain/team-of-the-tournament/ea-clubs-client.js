@@ -139,6 +139,38 @@ async function fetchJson(url, context = {}) {
 }
 
 async function requestJson(path, params, context = {}) {
+  const env = typeof process === 'undefined' ? {} : process.env;
+  if (env.LOCO_EA_CONNECT_URL || env.LOCO_EA_CONNECT_READ_TOKEN) {
+    if (!env.LOCO_EA_CONNECT_URL || !env.LOCO_EA_CONNECT_READ_TOKEN) throw new Error('EA Connect ist unvollständig konfiguriert: URL und Leseschlüssel werden benötigt.');
+    const url = new URL('/v1/ea/' + path, env.LOCO_EA_CONNECT_URL);
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('EA Connect benötigt eine HTTPS-URL ohne Zugangsdaten.');
+    for (const [key, value] of Object.entries(params || {})) if (value !== null && value !== undefined && value !== '') url.searchParams.set(key, String(value));
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 90000);
+    timeout.unref?.();
+    const startedAt = Date.now();
+    try {
+      const response = await fetch(url, {headers: {accept: 'application/json', authorization: 'Bearer ' + env.LOCO_EA_CONNECT_READ_TOKEN}, signal: controller.signal, redirect: 'error'});
+      let body; try { body = await response.json(); } catch { throw new Error('EA Connect lieferte keine gültige JSON-Antwort.'); }
+      if (!response.ok) {
+        const status = Number(body.upstreamStatus) || response.status;
+        const message = status === 403 ? 'EA Connect: EA verweigert den Zugriff (HTTP 403).'
+          : status === 407 ? 'EA Connect: Proxy-Anmeldung fehlgeschlagen (HTTP 407).'
+          : response.status === 401 ? 'EA Connect: Leseschlüssel wird nicht akzeptiert (HTTP 401).'
+          : 'EA Connect: ' + String(body.error || 'HTTP ' + response.status);
+        const error = new Error(message);
+        error.status = status; error.retryAt = Number(body.retryAt) || 0; error.code = body.code;
+        throw error;
+      }
+      if (body.source !== 'ea-api' || body.stale !== false || !Object.hasOwn(body, 'data')) throw new Error('EA Connect lieferte keine aktuellen EA-Daten.');
+      emitDiagnostic({type: 'connect_request_succeeded', path, durationMs: Date.now()-startedAt, cached: !!body.cached, updatedAt: body.updatedAt, ...context});
+      return body.data;
+    } catch (error) {
+      emitDiagnostic({type: 'connect_request_failed', path, error: error.name === 'AbortError' ? 'EA Connect timeout' : error.message, ...context});
+      if (error.name === 'AbortError') throw new Error('EA Connect hat innerhalb von 90 Sekunden nicht geantwortet.');
+      throw error;
+    } finally { clearTimeout(timeout); }
+  }
   const url = new URL(`${EA_BASE_URL}/${path}`);
   for (const [key, value] of Object.entries(params || {})) {
     if (value !== null && value !== undefined && value !== '') url.searchParams.set(key, String(value));
@@ -158,7 +190,7 @@ function clubArray(payload) {
 
 function normalizeClub(raw) {
   const clubId = raw?.clubId ?? raw?.club_id ?? raw?.id;
-  const name = raw?.name ?? raw?.clubName ?? raw?.club_name;
+  const name = raw?.name ?? raw?.clubName ?? raw?.club_name ?? raw?.clubInfo?.name;
   if (clubId === null || clubId === undefined || !name) return null;
   return { clubId: String(clubId), name: String(name), raw };
 }
@@ -180,31 +212,6 @@ async function resolveClub(clubName, platform = DEFAULT_PLATFORM) {
 }
 
 
-// Read-only fallback: only previously imported match reports, never forwards requests to EA.
-async function getConnectMatches(clubId, platform, limit) {
-  const env = typeof process === 'undefined' ? {} : process.env;
-  const token = env.LOCO_EA_CONNECT_READ_TOKEN;
-  if (!token || !env.LOCO_EA_CONNECT_URL) return null;
-  try {
-    const url = new URL('/v1/matches', env.LOCO_EA_CONNECT_URL);
-    if (url.protocol !== 'https:' || url.username || url.password) return null;
-    const id = String(clubId);
-    for (const [k,v] of Object.entries({clubId:id,platform,matchType:'friendlyMatch',limit:String(Math.min(200, Math.max(1, Number(limit)||50)))})) url.searchParams.set(k,v);
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    if (typeof timeout.unref === 'function') timeout.unref();
-    try {
-      const r = await fetch(url, {headers:{accept:'application/json',authorization:'Bearer '+token},signal:controller.signal,redirect:'error'});
-      if (!r.ok) return null;
-      const data = await r.json();
-      if (String(data.clubId)!==id || data.platform!==platform || data.matchType!=='friendlyMatch' || !['authorized-json','licensed-provider'].includes(data.source) || !Array.isArray(data.matches)) return null;
-      // Do not ingest incomplete test transcriptions or records belonging to another club.
-      const matches = data.matches.filter(m => !m.manualImport && typeof m.matchId==='string' && /^\d+$/.test(m.matchId) && Number.isFinite(Number(m.timestamp)) && m.clubs?.[id] && m.players?.[id] && Object.keys(m.clubs).length===2 && Object.keys(m.clubs).every(c=>m.players[c]&&Object.keys(m.players[c]).length>0));
-      return matches.length ? matches : null;
-    } finally { clearTimeout(timeout); }
-  } catch { return null; }
-}
-
 async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResultCount = 50, options = {}) {
   const cacheKey = `${platform}:${clubId}:${maxResultCount}`;
   if (friendlyInFlight.has(cacheKey)) return friendlyInFlight.get(cacheKey);
@@ -222,8 +229,7 @@ async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResult
   }
 
   const work = (async () => {
-  let payload;
-  try { payload = await requestJson('clubs/matches', {
+  const payload = await requestJson('clubs/matches', {
     platform,
     clubIds: clubId,
     matchType: 'friendlyMatch',
@@ -232,12 +238,7 @@ async function getFriendlyMatches(clubId, platform = DEFAULT_PLATFORM, maxResult
     operation: 'friendly_matches',
     clubId: String(clubId),
     platform,
-  }); } catch (error) {
-    const stored = await getConnectMatches(clubId, platform, maxResultCount);
-    if (!stored) throw error;
-    emitDiagnostic({type:'connect_cache_hit',operation:'friendly_matches',clubId:String(clubId),platform,matchCount:stored.length});
-    payload = stored;
-  }
+  });
   const matches = Array.isArray(payload) ? payload : payload?.matches;
   if (!Array.isArray(matches)) {
     throw new Error('EA lieferte keine gültige Spielliste (unerwartetes Antwortformat statt leerer Historie).');

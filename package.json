@@ -7,7 +7,8 @@
     "start": "node index.js",
     "lint": "node scripts/check-syntax.js",
     "typecheck": "node scripts/check-syntax.js",
-    "test": "node test/run.js"
+    "test": "node test/run.js",
+    "test:ea": "node --test test/ea-connect-gateway.test.mjs test/ea-connect-client.test.js test/tott-ea-request-queue.test.js test/tott-capture-recovery.test.js test/tott-match-identification.test.js"
   },
   "engines": {
     "node": "20.x"
