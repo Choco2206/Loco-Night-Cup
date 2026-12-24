@@ -65,7 +65,7 @@ test('Discord flow selects the old matchday, previews EA, mentions opponents and
   } }];
   const select = interaction(actionId(day.replies[0]), 'ua', ['group_A_day_1']); await click(select);
   assert.match(select.replies[0].content, /2:1/);
-  assert.equal(toJSON(select.replies[0].components)[0].components.length, 1);
+  assert.equal(toJSON(select.replies[0].components)[0].components.length, 2);
   const adopt = interaction(actionId(select.replies[0])); await click(adopt);
   assert.equal(finalized, 0);
   assert.deepEqual(adopt.sent[0].allowedMentions.users, ['ub', 'cob']);
@@ -95,4 +95,30 @@ test('manual alternative opens score modal for the exact selected fixture', asyn
   const manual = interaction(actionId(select.replies[0], 1)); await click(manual);
   assert.match(manual.modal.custom_id, /^ear_score:monday:/);
   assert.equal(manual.modal.components.length, 2);
+});
+
+test('incorrect EA 3:0 preview can be manually reported as 0:0 and only changes after opponent confirmation', async () => {
+  setup();
+  data = [{ matchId: 'ea-draw-disconnect', timestamp: Math.floor((now - 10 * 60000) / 1000), clubs: {
+    111: { goals: '0', details: { name: 'Loco Squad' } }, 222: { goals: '3', details: { name: 'Locolinho' } },
+  } }];
+  const select = interaction('ear_match:monday:group:A', 'ua', ['group_A_day_1']); await click(select);
+  assert.match(select.replies[0].content, /0:3/);
+  const buttons = toJSON(select.replies[0].components)[0].components;
+  assert.match(buttons[1].label, /Stimmt nicht/);
+  const manual = interaction(buttons[1].custom_id); await click(manual);
+  assert.ok(manual.modal);
+  const submit = interaction(manual.modal.custom_id);
+  submit.fields = { getTextInputValue: () => '0' };
+  await click(submit);
+  const match = () => event.groups.groups.A.matchdays[0].matches[0];
+  assert.equal(match().result.source, 'slot_timeout_0_0');
+  assert.equal(match().eaResultProposal.source, 'manual');
+  assert.equal(match().eaResultProposal.eaMatchId, null);
+  assert.match(submit.sent[0].content, /0:0/);
+  assert.deepEqual(submit.sent[0].allowedMentions.users, ['ub', 'cob']);
+  const confirm = interaction(actionId(submit.sent[0]), 'cob'); await click(confirm);
+  assert.equal(match().result.source, 'teams');
+  assert.deepEqual([match().result.homeGoals, match().result.awayGoals], [0, 0]);
+  assert.equal(finalized, 1);
 });

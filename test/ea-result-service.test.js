@@ -191,14 +191,20 @@ test('old confirmations cannot affect a new Cup cycle with the same teams and fi
 
 test('manual report is unavailable before an EA lookup and becomes available after an empty response', async () => {
   setup(); const token = session();
-  assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 0 }), /erfolglosen EA-Abruf/);
+  assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 0 }), /EA-Abruf/);
   assert.equal(await service.lookup('monday', token, 'ua'), null);
   assert.equal(service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 0 }).proposal.source, 'manual');
 });
-test('a successful EA preview does not permit a manual replacement and confirmed EA results are locked', async () => {
+test('a successful EA preview permits a manual alternative while confirmed EA results remain locked', async () => {
   setup(); const token = session(); response = [raw()];
   await service.lookup('monday', token, 'ua');
-  assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 0, awayGoals: 3 }), /erfolglosen EA-Abruf/);
+  const candidate = structuredClone(event.eaResultSessions[token].candidate);
+  const manual = service.propose('monday', token, 'ua', { homeGoals: 0, awayGoals: 0 });
+  assert.equal(manual.proposal.source, 'manual');
+  assert.equal(manual.proposal.eaMatchId, null);
+  assert.equal(current().result, null);
+  service.decide('monday', token, 'ub', false);
+  assert.deepEqual(event.eaResultSessions[token].candidate, candidate);
   service.propose('monday', token, 'ua'); service.decide('monday', token, 'ub', true);
   assert.throws(session, /bereits bestätigt/);
 });

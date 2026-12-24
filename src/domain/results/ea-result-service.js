@@ -140,7 +140,7 @@ function propose(eventKey, token, userId, manual = null) {
     const { session, match } = sessionContext(event, token, userId);
     assertEditable(event, session.phase, match);
     if (match.eaResultProposal?.status === 'pending') throw new Error('Eine Meldung wartet bereits auf Bestätigung.');
-    if (manual && !session.manualAllowed) throw new Error('Manuell melden ist erst nach einem erfolglosen EA-Abruf möglich.');
+    if (manual && !session.manualAllowed && !session.candidate) throw new Error('Manuell melden ist erst nach einem EA-Abruf möglich.');
     const score = manual || session.candidate;
     if (!score || ![score.homeGoals, score.awayGoals].every(n => /^\d{1,2}$/.test(String(n)))) throw new Error('Bitte gültige Tore zwischen 0 und 99 eingeben.');
     if (session.phase === 'knockout' && Number(score.homeGoals) === Number(score.awayGoals)) throw new Error('In der K.O.-Phase muss ein Sieger feststehen.');
