@@ -25,7 +25,7 @@ const { generateFc27GroupScheduleImage } = require('../../../utils/generateFc27G
 const { EVENT_KEYS } = require('../../app/constants');
 const { buildGroupDashboardPayload, supportsGroupDashboard } = require('./group-dashboard');
 const completedDashboardSignatures = new Map();
-const { readEventData } = require('../events/event-repository');
+const { readEventData, updateEventData } = require('../events/event-repository');
 const { isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 const { isLocoZwergenCupEvent } = require('../events/loco-zwergen-cup-config');
 const { getGraphicsVariant } = require('../graphics/graphics-profile');
@@ -67,11 +67,12 @@ function buildScheduleButtons(group) {
 }
 
 async function upsertMessage(channel, messageId, payload, label, { sendIfMissing = true } = {}) {
-  const existing = messageId ? await channel.messages.fetch(messageId).catch(() => null) : null;
+  const existing = messageId ? await channel.messages.fetch(messageId).catch(error => { if (error?.code === 10008) return null; throw error; }) : null;
   if (existing) {
     try {
       return await existing.edit(payload);
     } catch (error) {
+      if (error?.code === 10008 && sendIfMissing) return channel.send(payload);
       console.error(`Gruppe ${label}: vorhandene Message konnte nicht aktualisiert werden.`, error);
       throw error;
     }
@@ -173,6 +174,25 @@ async function buildScheduleImagePayload(group, { includeResultButtons = true } 
   };
 }
 
+function checkpointGroupPosts(group, fields) {
+  const event = readEventData(group.eventKey);
+  const cycleKey = event.cycle?.cycleKey || event.cycle?.eventDate || null;
+  updateEventData(group.eventKey, stored => {
+    const target = stored.groups?.groups?.[group.groupKey];
+    if (target) Object.assign(target, fields);
+    return stored;
+  });
+  updateJson(FILES.messages, createMessagesDefault(), messages => {
+    messages.groups = messages.groups || {};
+    const old = messages.groups[group.eventKey];
+    const state = old && (!old.cycleKey || !cycleKey || old.cycleKey === cycleKey) ? old : { groups: {} };
+    state.cycleKey = cycleKey; state.groups = state.groups || {};
+    state.groups[group.groupKey] = { ...(state.groups[group.groupKey] || {}), ...fields };
+    messages.groups[group.eventKey] = state;
+    return messages;
+  });
+}
+
 async function retireSeparateTable(channel, oldId, keepId) {
   if (!oldId || String(oldId) === String(keepId)) return null;
   const message = await channel.messages.fetch(oldId).catch(error => {
@@ -202,7 +222,8 @@ async function upsertCombinedGroupPosts(channel, group, refs, resultsChannel, te
   const oldTableId = ref('tableMessageId');
   const preferred = refs.scheduleMessageId || group.scheduleMessageId || oldTableId;
   const main = await upsertMessage(channel, preferred, { ...payload, components: sameChannel ? [buildScheduleButtons(group)] : [] },
-    `${group.groupKey} Gruppenzentrale`, { sendIfMissing: !preferred });
+    `${group.groupKey} Gruppenzentrale`, { sendIfMissing: true });
+  checkpointGroupPosts(group, { scheduleMessageId: main.id });
   const tableMessageId = await retireSeparateTable(channel, oldTableId, main.id);
   let resultsScheduleMessageId = ref('resultsScheduleMessageId');
   let resultsTableMessageId = ref('resultsTableMessageId');
@@ -210,9 +231,10 @@ async function upsertCombinedGroupPosts(channel, group, refs, resultsChannel, te
     assertCycle();
     const preferredResult = resultsScheduleMessageId || resultsTableMessageId;
     const result = await upsertMessage(resultsChannel, preferredResult, { ...payload, components: [buildScheduleButtons(group)] },
-      `${group.groupKey} Ergebnis-Gruppenzentrale`, { sendIfMissing: !preferredResult });
+      `${group.groupKey} Ergebnis-Gruppenzentrale`, { sendIfMissing: true });
     resultsTableMessageId = await retireSeparateTable(resultsChannel, resultsTableMessageId, result.id);
     resultsScheduleMessageId = result.id;
+    checkpointGroupPosts(group, { resultsScheduleMessageId });
   } else if (sameChannel) { resultsScheduleMessageId = main.id; resultsTableMessageId = tableMessageId; }
   return { headerMessageId: null, messageId: teams.id, teamsMessageId: teams.id, tableMessageId,
     scheduleMessageId: main.id, resultsTableMessageId, resultsScheduleMessageId };
@@ -237,6 +259,7 @@ async function upsertGroupPosts(channel, group, refs = {}, resultsChannel = null
     allowedMentions: { parse: ['users'] },
   }, `${group.groupKey} Teamübersicht`);
   if (supportsGroupDashboard(readEventData(groupWithEvent.eventKey), groupWithEvent)) {
+    checkpointGroupPosts(groupWithEvent, { teamsMessageId: teams.id, messageId: teams.id });
     return upsertCombinedGroupPosts(channel, groupWithEvent, refs, resultsChannel, teams);
   }
   const existingTableMessageId = refs.tableMessageId || group.tableMessageId || null;
@@ -341,7 +364,9 @@ async function performGroupPostsRefresh({ client, eventKey, event, group, skipLi
   const persistedGroup = persistedEvent.groups?.groups?.[group.groupKey] || group;
   const eventForRefresh = persistedEvent.groups?.groups?.[group.groupKey] ? persistedEvent : event;
   const messages = readJson(FILES.messages, createMessagesDefault());
-  const refs = messages.groups?.[eventKey]?.groups?.[group.groupKey] || {};
+  const referenceState = messages.groups?.[eventKey];
+  const currentCycle = persistedEvent.cycle?.cycleKey || persistedEvent.cycle?.eventDate;
+  const refs = referenceState?.cycleKey && currentCycle && referenceState.cycleKey !== currentCycle ? {} : referenceState?.groups?.[group.groupKey] || {};
   const channelId = persistedGroup.channelId || refs.channelId;
   if (!channelId) return null;
 

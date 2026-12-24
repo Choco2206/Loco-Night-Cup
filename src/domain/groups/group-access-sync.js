@@ -1,11 +1,11 @@
 'use strict';
 
 const { EVENT_KEYS } = require('../../app/constants');
-const { FILES, readJson } = require('../../storage');
+const { FILES, readJson, updateJson } = require('../../storage');
 const { createSettingsDefault } = require('../../storage/defaults');
 const { readEventData, updateEventData } = require('../events/event-repository');
 const { ensureGroupChannel, ensureGroupResultsChannel, ensureGroupVideoChannel, getGroupUserIds } = require('./group-channels');
-const { getConfiguredGuild, getGroupTeamIds } = require('./group-roles');
+const { getConfiguredGuild, getGroupTeamIds, ensureGroupRolesAndMembers } = require('./group-roles');
 const { refreshGroupPosts } = require('./group-posts');
 
 function isActiveGroupPhase(event) {
@@ -87,7 +87,9 @@ async function syncTeamGroupAccess({ client, guild = null, teamId, settings = re
   return { groups, rolesAssigned, postsRefreshed };
 }
 
-async function reconcileActiveGroupChannels(client) {
+let recoveryFlight = null;
+let recoveryTimer = null;
+async function reconcileGroupResources(client, retryOnly) {
   const settings = readJson(FILES.settings, createSettingsDefault());
   const guild = await getConfiguredGuild(client, settings);
   if (!guild) return 0;
@@ -95,29 +97,67 @@ async function reconcileActiveGroupChannels(client) {
   for (const eventKey of EVENT_KEYS) {
     const event = readEventData(eventKey);
     if (!isActiveGroupPhase(event)) continue;
-    for (const group of Object.values(event.groups.groups || {})) {
-      const userIds = getGroupUserIds(group);
-      const overview = await ensureGroupChannel(guild, settings, group, userIds);
-      const results = await ensureGroupResultsChannel(guild, settings, group, userIds);
-      await ensureGroupVideoChannel(guild, settings, group);
-      updateEventData(eventKey, stored => {
-        const target = stored.groups?.groups?.[group.groupKey];
-        if (target) {
-          target.channelId = overview.id;
-          target.resultsChannelId = results.id;
-        }
-        return stored;
-      });
-      await refreshGroupPosts({
-        client,
-        eventKey,
-        event: readEventData(eventKey),
-        group: { ...group, channelId: overview.id, resultsChannelId: results.id },
-      });
-      reconciled += 1;
+    const entries = Object.values(event.groups.groups || {}).sort((a, b) => String(a.groupKey).localeCompare(String(b.groupKey), 'en'));
+    if (retryOnly && event.groups.resourcesStartedAt && !event.groups.resourcesCompletedAt && Date.now() - Date.parse(event.groups.resourcesStartedAt) < 300000) continue;
+    if (retryOnly && entries.every(group => group.resourceSync?.status === 'ready')) continue;
+    const cycle = event.cycle?.cycleKey || event.cycle?.eventDate;
+    await ensureGroupRolesAndMembers({ client, event, settings }).catch(error => console.warn(`[group-recovery] Rollen: ${error.message}`));
+    for (const group of entries) {
+      if (retryOnly && group.resourceSync?.status === 'ready') continue;
+      if ((readEventData(eventKey).cycle?.cycleKey || readEventData(eventKey).cycle?.eventDate) !== cycle) break;
+      try {
+        const userIds = getGroupUserIds(group);
+        const overview = await ensureGroupChannel(guild, settings, group, userIds);
+        const results = await ensureGroupResultsChannel(guild, settings, group, userIds);
+        const video = await ensureGroupVideoChannel(guild, settings, group);
+        updateEventData(eventKey, stored => {
+          const target = stored.groups?.groups?.[group.groupKey];
+          if (target) Object.assign(target, { channelId: overview.id, resultsChannelId: results.id, videoChannelId: video?.id || null, roleId: group.roleId || target.roleId });
+          return stored;
+        });
+        await refreshGroupPosts({ client, eventKey, event: readEventData(eventKey), group: { ...group, channelId: overview.id, resultsChannelId: results.id } });
+        await require('./attendance-service').ensureAttendancePost(client, eventKey, group.groupKey);
+        updateJson(FILES.settings, createSettingsDefault(), stored => {
+          stored.channels = stored.channels || {}; stored.channels.groupChannelIds = stored.channels.groupChannelIds || {};
+          stored.roles = stored.roles || {}; stored.roles.groupRoleIds = stored.roles.groupRoleIds || {};
+          stored.channels.groupChannelIds[group.groupKey] = overview.id;
+          if (group.roleId) stored.roles.groupRoleIds[group.groupKey] = group.roleId;
+          return stored;
+        });
+        updateEventData(eventKey, stored => {
+          const target = stored.groups?.groups?.[group.groupKey];
+          if (target) target.resourceSync = { status: 'ready', lastError: null, updatedAt: new Date().toISOString() };
+          return stored;
+        });
+        reconciled++;
+      } catch (error) {
+        console.error(`[group-recovery] ${eventKey}/${group.groupKey}: ${error.message}; weitere Gruppen werden fortgesetzt.`);
+        updateEventData(eventKey, stored => {
+          const target = stored.groups?.groups?.[group.groupKey];
+          if (target) target.resourceSync = { status: 'pending', lastError: String(error.message), updatedAt: new Date().toISOString() };
+          return stored;
+        });
+      }
+    }
+    if (guild.channels?.setPositions && settings.categories?.groupCategoryId) {
+      const currentGroups = Object.values(readEventData(eventKey).groups?.groups || {}).sort((a, b) => String(a.groupKey).localeCompare(String(b.groupKey), 'en'));
+      const channels = currentGroups.flatMap(g => [g.channelId, g.resultsChannelId, g.videoChannelId]).map(id => guild.channels.cache.get(id)).filter(c => c && c.parentId === settings.categories.groupCategoryId);
+      if (channels.length) {
+        const first = Math.min(...channels.map(c => c.rawPosition ?? c.position ?? 0));
+        await guild.channels.setPositions(channels.map((c, i) => ({ channel: c.id, position: first + i }))).catch(error => console.warn(`[group-recovery] Kanalreihenfolge: ${error.message}`));
+      }
     }
   }
   return reconciled;
+}
+function reconcileActiveGroupChannels(client, retryOnly = false) {
+  if (!recoveryTimer) {
+    recoveryTimer = setInterval(() => reconcileActiveGroupChannels(client, true).catch(error => console.warn('[group-recovery]', error.message)), 30000);
+    recoveryTimer.unref?.();
+  }
+  if (recoveryFlight) return recoveryFlight;
+  recoveryFlight = reconcileGroupResources(client, retryOnly).finally(() => { recoveryFlight = null; });
+  return recoveryFlight;
 }
 
 module.exports = {

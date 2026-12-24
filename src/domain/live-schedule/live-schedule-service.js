@@ -139,7 +139,7 @@ function shouldResetState(state, eventKey, cycleKey) { if (!state) return false;
 function activeGroups(event) { const groups = event.groups?.groups || {}; return GROUP_KEYS.map(groupKey => groups[groupKey]).filter(Boolean); }
 function activeRounds(event) { const rounds = event.knockout?.rounds || {}; return ROUND_ORDER.map(roundKey => [roundKey, rounds[roundKey]]).filter(([, round]) => round?.matches?.length && round.status !== 'not_needed'); }
 
-async function performLiveScheduleRefresh(client, eventKey, event = null) {
+async function performLiveScheduleRefresh(client, eventKey, event = null, orderRepaired = false) {
   if (!client || !EVENT_KEYS.includes(eventKey)) return false;
   const settings = readSettings();
   const channel = await getChannel(client, settings);
@@ -279,6 +279,25 @@ async function performLiveScheduleRefresh(client, eventKey, event = null) {
     };
     return current;
   });
+  if (phase === 'groups' && !orderRepaired) {
+    const orderedIds = activeGroups(currentEvent).map(group => groupMessageIds[group.groupKey]).filter(Boolean);
+    const numeric = orderedIds.every(id => /^\d+$/.test(String(id)));
+    if (numeric && orderedIds.some((id, i) => i > 0 && BigInt(id) < BigInt(orderedIds[i - 1]))) {
+      try {
+        for (const id of orderedIds) {
+          const message = await fetchMessage(channel, id);
+          if (message?.author?.id === client.user.id && /^📋 Gruppe [A-P]$/.test(message.embeds?.[0]?.title || '')) await message.delete();
+        }
+        updateJson(FILES.messages, createMessagesDefault(), stored => {
+          if (stored.liveSchedule?.currentEventKey === eventKey && stored.liveSchedule?.cycleKey === cycleKey) {
+            stored.liveSchedule.groupMessageIds = {}; stored.liveSchedule.groupImageKeys = {};
+          }
+          return stored;
+        });
+        return performLiveScheduleRefresh(client, eventKey, readEventData(eventKey), true);
+      } catch (error) { console.warn(`[live-schedule] Alphabetische Wiederherstellung wird erneut versucht: ${error.message}`); }
+    }
+  }
   return true;
 }
 

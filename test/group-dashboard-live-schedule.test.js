@@ -4,14 +4,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const { EmbedBuilder, Collection } = require('discord.js');
-function harness(renderFails = false, stableKey = null) {
+function harness(renderFails = false, stableKey = null, unordered = false) {
   const edits = [], sends = [];
   const event = { eventKey: 'thursday', label: 'Donnerstag', cycle: { cycleKey: 'cycle', eventDate: '2026-12-24' }, format: { size: 32 }, groups: { groups: { A: { groupKey: 'A', standings: [], matchdays: [], slots: [] } } }, knockout: { status: 'not_created' } };
   let data = { liveSchedule: { publicRebuildKey: 'thursday:cycle:v1', currentEventKey: 'thursday', cycleKey: 'cycle', headerMessageId: 'header', groupMessageIds: { A: 'group-message' }, knockoutMessageIds: {} } };
   const messages = new Collection(['header', 'group-message'].map(id => [id, { id, author: { id: 'bot' }, embeds: [], edit: async payload => { edits.push({ id, payload }); return { id }; } }]));
-  const channel = { id: 'live', client: { user: { id: 'bot' } }, messages: { fetch: async id => typeof id === 'object' ? messages : messages.get(id) }, send: async payload => { sends.push(payload); return { id: 'new' }; } };
+  if (unordered) {
+    event.groups.groups.B = { ...event.groups.groups.A, groupKey: 'B' };
+    data.liveSchedule.groupMessageIds = { A: '200', B: '100' }; messages.delete('group-message');
+    for (const [id, letter] of [['200', 'A'], ['100', 'B']]) messages.set(id, { id, author: { id: 'bot' }, embeds: [{ title: '📋 Gruppe '+letter, footer: { text: 'Loco Night Cup Donnerstag • Gruppenphase' } }], edit: async payload => { edits.push({id,payload}); return {id}; }, delete: async () => { messages.delete(id); } });
+  }
+  const channel = { id: 'live', client: { user: { id: 'bot' } }, messages: { fetch: async id => typeof id === 'object' ? messages : messages.get(id) }, send: async payload => { sends.push(payload); return { id: String(1000+sends.length) }; } };
   const deps = {
-    'discord.js': { EmbedBuilder }, '../../app/constants': { EVENT_KEYS: ['thursday'], GROUP_KEYS: ['A'] },
+    'discord.js': { EmbedBuilder }, '../../app/constants': { EVENT_KEYS: ['thursday'], GROUP_KEYS: ['A', 'B'] },
     '../../storage': { FILES: { messages: 'messages', settings: 'settings' }, readJson: file => file === 'messages' ? data : { channels: { liveScheduleChannelId: 'live' } }, updateJson: (_, defaults, fn) => { data = fn(data); } },
     '../../storage/defaults': { createSettingsDefault: () => ({}), createMessagesDefault: () => ({}) },
     '../../app/async-coalescer': { enqueueCoalesced: (_, fn) => fn() },
@@ -47,4 +52,9 @@ test('existing public group graphics receive a final update when the knockout ph
   const h = harness(); h.event.knockout = { status: 'active', rounds: { final: { matches: [] } } };
   await h.api.refreshLiveSchedule(h.client, 'thursday', h.event);
   assert.equal(h.edits.filter(e => e.id === 'group-message').length, 1); assert.equal(h.sends.length, 0);
+});
+
+test('public groups left out of order after an interrupted rollout are rebuilt alphabetically', async () => {
+  const h=harness(false,null,true); await h.api.refreshLiveSchedule(h.client,'thursday',h.event);
+  assert.deepEqual(h.sends.map(p=>p.embeds[0].toJSON().title), ['📋 Gruppe A','📋 Gruppe B']);
 });

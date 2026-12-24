@@ -18,7 +18,10 @@ function nowIso(now = new Date()) { return now.toISOString(); }
 
 function getStoredGroupMessageRefs(eventKey) {
   const messages = readJson(FILES.messages, createMessagesDefault());
-  return messages.groups?.[eventKey]?.groups || {};
+  const state = messages.groups?.[eventKey];
+  const event = readEventData(eventKey);
+  const cycle = event.cycle?.cycleKey || event.cycle?.eventDate;
+  return state?.cycleKey && cycle && state.cycleKey !== cycle ? {} : state?.groups || {};
 }
 
 function updateGeneratedSettings(groupUpdates) {
@@ -102,7 +105,8 @@ async function syncGroupDiscordResources({ eventKey, event, client, guild, setti
   const roleResult = await ensureGroupRolesAndMembers({ client, event, settings });
   const updates = [];
 
-  for (const group of Object.values(event.groups?.groups || {})) {
+  for (const group of Object.values(event.groups?.groups || {}).sort((a, b) => String(a.groupKey).localeCompare(String(b.groupKey), 'en'))) {
+    try {
     const roleUpdate = roleResult.updates.find(update => update.groupKey === group.groupKey);
     if (roleUpdate?.roleId) group.roleId = roleUpdate.roleId;
     const userIds = getGroupUserIds(group);
@@ -129,7 +133,8 @@ async function syncGroupDiscordResources({ eventKey, event, client, guild, setti
     updateEventData(eventKey, persistedEvent => {
       persistedEvent.groups = persistedEvent.groups || {};
       persistedEvent.groups.groups = persistedEvent.groups.groups || {};
-      persistedEvent.groups.groups[group.groupKey] = JSON.parse(JSON.stringify(group));
+      const target = persistedEvent.groups.groups[group.groupKey];
+      if (target) Object.assign(target, { ...messageRefs, roleId: group.roleId, channelId: group.channelId, resultsChannelId: group.resultsChannelId, videoChannelId: group.videoChannelId, resourceSync: { status: 'ready', lastError: null } });
       persistedEvent.meta = { ...(persistedEvent.meta || {}), updatedAt: nowIso() };
       return persistedEvent;
     });
@@ -150,6 +155,9 @@ async function syncGroupDiscordResources({ eventKey, event, client, guild, setti
       resultsTableMessageId: group.resultsTableMessageId,
       resultsScheduleMessageId: group.resultsScheduleMessageId,
     });
+    } catch (error) {
+      console.error(`[group-resources] ${eventKey}/${group.groupKey}: ${error.message}; nächste Gruppe wird fortgesetzt.`);
+    }
   }
 
   updateGeneratedSettings(updates);
@@ -178,6 +186,8 @@ async function drawGroupsForEvent({ eventKey, actorUserId = null, client = null,
       ...(event.groups || {}),
       status: 'created',
       drawnAt: timestamp,
+      resourcesStartedAt: timestamp,
+      resourcesCompletedAt: null,
       drawnBy: actorUserId ? String(actorUserId) : null,
       groups,
       releases: createInitialReleaseState(eventKey, { ...event, groups: { ...(event.groups || {}), groups } }, now),
@@ -201,6 +211,7 @@ async function drawGroupsForEvent({ eventKey, actorUserId = null, client = null,
   }
   const updates = await syncGroupDiscordResources({ eventKey, event: drawResult.event, client, guild: targetGuild, settings });
 
+  updateEventData(eventKey, stored => { stored.groups.resourcesCompletedAt = nowIso(); return stored; });
   if (updates.length) {
     updateEventData(eventKey, event => {
       for (const update of updates) {
