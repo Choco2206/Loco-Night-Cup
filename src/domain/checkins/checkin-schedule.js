@@ -1,6 +1,7 @@
 'use strict';
 
 const { isChristmasCooperation } = require('../events/christmas-cooperation');
+const { getDateScheduleOverride } = require('../events/date-schedule-overrides');
 
 const { isGtaCupCancelled, GTA_CUP_KEY, GTA_CUP_DATE, GTA_CUP_SIZES, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 
@@ -29,9 +30,11 @@ function getTimeZone(settings, event = {}) {
   return event.cycle?.timezone || settings.timeProfiles?.timezone || DEFAULT_TIMEZONE;
 }
 
-function getProfileForEvent(eventKey, settings, event = {}) {
+function getProfileForEvent(eventKey, settings, event = {}, now = new Date()) {
   const profileKey = settings.timeProfiles?.eventProfiles?.[eventKey] || event.schedule?.profile || 'early';
-  return settings.timeProfiles?.profiles?.[profileKey] || null;
+  const profile = settings.timeProfiles?.profiles?.[profileKey] || null;
+  const override = getDateScheduleOverride(eventKey, getEventDateValue(eventKey, event, now, settings));
+  return override ? { ...(profile || {}), ...override } : profile;
 }
 
 function pad2(value) { return String(value).padStart(2, '0'); }
@@ -124,7 +127,7 @@ function getScheduleDate(eventKey, event, settings, explicitField, profileField,
     const explicit = new Date(event.schedule[explicitField]);
     if (!Number.isNaN(explicit.getTime())) return explicit;
   }
-  const profile = getProfileForEvent(eventKey, settings, event);
+  const profile = getProfileForEvent(eventKey, settings, event, now);
   const dateValue = getEventDateValue(eventKey, event, now, settings);
   const timeValue = profile?.[profileField] || event.schedule?.[scheduleField];
   const addDay = Boolean(nextDayField) && (profile?.[nextDayField] === true || event.schedule?.[nextDayField] === true);
@@ -134,7 +137,7 @@ function getScheduleDate(eventKey, event, settings, explicitField, profileField,
 function buildCycleKey(eventKey, eventDate) { return eventDate ? `${eventKey}_${eventDate}` : null; }
 
 function getPlannedSchedule(eventKey, event, settings, now = new Date()) {
-  const profile = getProfileForEvent(eventKey, settings, event);
+  const profile = getProfileForEvent(eventKey, settings, event, now);
   const eventDate = getEventDateValue(eventKey, event, now, settings);
   const timeZone = getTimeZone(settings, event);
 

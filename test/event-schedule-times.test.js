@@ -78,3 +78,39 @@ test('clears a previous league phase when the next check-in cycle opens', () => 
   assert.deepEqual(event.leaguePhase.participants, []);
   assert.deepEqual(event.leaguePhase.matchdays, []);
 });
+
+test('December 24 Cup moves the full schedule into the night of Thursday to Friday exactly once', () => {
+  const settings = createSettingsDefault();
+  const event = createEventDefault('thursday'); event.cycle.eventDate = '2026-12-24';
+  const now = new Date('2026-12-24T13:00:00Z');
+  const planned = getPlannedSchedule('thursday', event, settings, now);
+  assert.equal(planned.deadlineAt.toISOString(), '2026-12-24T22:45:00.000Z');
+  assert.equal(planned.lateWindowUntil.toISOString(), '2026-12-24T23:00:00.000Z');
+  assert.equal(planned.drawAt.toISOString(), '2026-12-24T23:05:00.000Z');
+  assert.equal(planned.tournamentStartAt.toISOString(), '2026-12-24T23:15:00.000Z');
+  assert.equal(planned.cycleKey, 'thursday_2026-12-24');
+  const { getProfileForEvent, getCheckinWindowState, getTournamentStartAt, getDrawAt } = require('../src/domain/checkins/checkin-schedule');
+  const profile = getProfileForEvent('thursday', settings, event, now);
+  assert.equal(profile.startIsNextDay, true);
+  assert.equal(profile.lateWindowIsNextDay, true);
+  event.schedule.tournamentStartAt = '2026-12-24T22:00:00.000Z';
+  event.schedule.drawAt = '2026-12-24T21:50:00.000Z';
+  event.status = 'checkin_open'; event.checkin.isOpen = true;
+  event.checkin.entries = [{ teamId: 'registered-team' }];
+  ensureEventCycle('thursday', event, settings, now);
+  assert.equal(getTournamentStartAt('thursday', event, settings, now).toISOString(), '2026-12-24T23:15:00.000Z');
+  assert.equal(getDrawAt('thursday', event, settings, now).toISOString(), '2026-12-24T23:05:00.000Z');
+  assert.equal(event.checkin.entries[0].teamId, 'registered-team');
+  assert.equal(getCheckinWindowState('thursday', event, settings, new Date('2026-12-24T22:30:00Z')).phase, 'regular');
+  assert.equal(getCheckinWindowState('thursday', event, settings, new Date('2026-12-24T22:50:00Z')).phase, 'late');
+  assert.equal(getCheckinWindowState('thursday', event, settings, new Date('2026-12-24T23:01:00Z')).canJoin, false);
+  assert.equal(getPlannedSchedule('thursday', event, settings, new Date('2026-12-24T23:10:00Z')).tournamentStartAt.toISOString(), '2026-12-24T23:15:00.000Z');
+  assert.equal(settings.timeProfiles.profiles.weekend_night.tournamentStartTime, '23:00');
+});
+test('the date-specific change does not move the next Thursday or the Friday Cup', () => {
+  const settings = createSettingsDefault();
+  const thursday = createEventDefault('thursday'); thursday.cycle.eventDate = '2026-12-31';
+  assert.equal(getPlannedSchedule('thursday', thursday, settings, new Date('2026-12-31T12:00:00Z')).tournamentStartAt.toISOString(), '2026-12-31T22:00:00.000Z');
+  const friday = createEventDefault('friday'); friday.cycle.eventDate = '2026-12-25';
+  assert.equal(getPlannedSchedule('friday', friday, settings, new Date('2026-12-25T12:00:00Z')).tournamentStartAt.toISOString(), '2026-12-25T23:15:00.000Z');
+});
