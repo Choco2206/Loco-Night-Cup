@@ -47,9 +47,7 @@ function methodRows(eventKey, token) {
 }
 async function selectMatch(interaction, eventKey, phase, phaseKey) {
   const token = service.createSession(eventKey, phase, phaseKey, interaction.values?.[0], interaction.user.id);
-  const { match } = context(eventKey, token, interaction.user.id);
-  await interaction.update({ content: `🐺 **${matchLabel(match)}**\nWie möchtest du das Ergebnis melden?`, components: methodRows(eventKey, token) });
-  return true;
+  return fetchResult(interaction, eventKey, token);
 }
 async function fetchResult(interaction, eventKey, token) {
   await interaction.deferUpdate();
@@ -62,7 +60,7 @@ async function fetchResult(interaction, eventKey, token) {
   const { match } = context(eventKey, token, interaction.user.id);
   await interaction.editReply(found ? {
     content: `📡 **EA-Spielbericht gefunden**\n**${label(match.home)} ${found.homeGoals}:${found.awayGoals} ${label(match.away)}**\nEA-Spielzeit: <t:${Math.floor(Date.parse(found.eaReferenceAt) / 1000)}:f>\n\nStimmt die Begegnung? Übernimm das Ergebnis und lass es vom Gegner bestätigen.`,
-    components: [row(button('adopt', eventKey, token, '✅ Ergebnis übernehmen', ButtonStyle.Success), button('manual', eventKey, token, '✍️ Manuell melden'))],
+    components: [row(button('adopt', eventKey, token, '✅ Ergebnis übernehmen', ButtonStyle.Success))],
   } : {
     content: `📡 **EA braucht noch einen Moment**\nFür **${matchLabel(match)}** wurde noch kein passender Spielbericht gefunden. Nach Abpfiff kann die Bereitstellung etwas dauern.\n\nVersuch es gleich nochmal oder melde das Ergebnis manuell. Es wurde kein Ergebnis verändert.`,
     components: [row(button('fetch', eventKey, token, '🔄 Erneut abrufen', ButtonStyle.Primary), button('manual', eventKey, token, '✍️ Manuell melden'))],
@@ -70,7 +68,8 @@ async function fetchResult(interaction, eventKey, token) {
   return true;
 }
 async function manual(interaction, eventKey, token) {
-  const { match } = context(eventKey, token, interaction.user.id);
+  const { match, session } = context(eventKey, token, interaction.user.id);
+  if (!session.manualAllowed) throw new Error('Bitte rufe zuerst das EA-Ergebnis ab. Manuell melden ist erst nach einem erfolglosen Abruf möglich.');
   await interaction.showModal(new ModalBuilder().setCustomId(`ear_score:${eventKey}:${token}`).setTitle('Ergebnis manuell melden')
     .addComponents(...['home', 'away'].map(side => row(new TextInputBuilder().setCustomId(`${side}_goals`)
       .setLabel(`${label(match[side])} · Tore`.slice(0, 45)).setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(2)))));

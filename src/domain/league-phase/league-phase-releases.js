@@ -18,7 +18,7 @@ const { ensureLeagueCalculationChannel, refreshLeaguePhasePosts } = require('./l
 const { postQualificationAudit } = require('./league-phase-qualification-audit');
 const { getLeagueMatches } = require('./league-phase-results');
 
-const MATCHDAY_DURATION_MS = 25 * 60 * 1000;
+const MATCHDAY_DURATION_MS = 30 * 60 * 1000;
 const INVITE_WINDOW_MINUTES = 5;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const timers = new Map();
@@ -63,7 +63,7 @@ async function postRelease(client, eventKey, dayNumber) {
     `Alle ${phaseConfig(phase).matchesPerDay} Begegnungen dieses Spieltags können jetzt gemeldet werden.`,
     isManualMatchday(dayNumber)
       ? 'Spieltag 4 hat keine automatische Wertung. Offene Spiele bleiben bis zur Ergebnisbestätigung offen.'
-      : 'Nach 25 Minuten werden noch offene Spiele automatisch ausgewertet.',
+      : 'Nach 30 Minuten werden noch offene Spiele automatisch ausgewertet.',
   ].join('\n');
   const safeReleaseContent = [
     `\u{1F4E3} **Ligaphase \u2013 Spieltag ${dayNumber} ist freigegeben.**`,
@@ -82,7 +82,7 @@ async function postRelease(client, eventKey, dayNumber) {
     '',
     isManualMatchday(dayNumber)
       ? 'Spieltag 4 hat keine automatische Wertung. Offene Spiele bleiben bis zur Ergebnisbestätigung offen.'
-      : 'Nach 25 Minuten werden noch offene Spiele automatisch ausgewertet.',
+      : 'Nach 30 Minuten werden noch offene Spiele automatisch ausgewertet.',
   ].join('\n');
   const message = await channel.send({
     content: `📣 **Ligaphase – Spieltag ${dayNumber} ist freigegeben.**\nAlle ${phaseConfig(phase).matchesPerDay} Begegnungen dieses Spieltags können jetzt gemeldet werden.`,
@@ -118,10 +118,9 @@ async function releaseLeagueMatchday(client, eventKey, dayNumber, now = new Date
     const timestamp = now.toISOString();
     day.status = 'open';
     day.releasedAt = day.releasedAt || timestamp;
-    const existingDeadline = day.autoScoreAt ? new Date(day.autoScoreAt) : null;
-    day.autoScoreAt = isManualMatchday(dayNumber) ? null : existingDeadline && !Number.isNaN(existingDeadline.getTime()) && existingDeadline.getTime() > now.getTime()
-      ? existingDeadline.toISOString()
-      : new Date(now.getTime() + MATCHDAY_DURATION_MS).toISOString();
+    const minimumDeadline = new Date(day.releasedAt).getTime() + MATCHDAY_DURATION_MS;
+    const existingDeadline = Date.parse(day.autoScoreAt);
+    day.autoScoreAt = isManualMatchday(dayNumber) ? null : new Date(Math.max(minimumDeadline, Number.isFinite(existingDeadline) ? existingDeadline : minimumDeadline)).toISOString();
     day.autoScoredAt = null;
     phase.currentMatchday = dayNumber;
     for (const match of day.matches) {
@@ -225,6 +224,8 @@ async function applyLeagueMatchdayDeadline(client, eventKey, dayNumber, now = ne
     const phase = event.leaguePhase;
     const day = phase?.matchdays?.[dayNumber - 1];
     if (!day || day.status !== 'open' || isManualMatchday(dayNumber)) return event;
+    const deadline = Math.max(new Date(day.releasedAt).getTime() + MATCHDAY_DURATION_MS, Date.parse(day.autoScoreAt) || 0);
+    if (!Number.isFinite(deadline) || now.getTime() < deadline) return event;
     for (const match of day.matches || []) {
       if (match.status === 'confirmed' || match.home?.type !== 'team' || match.away?.type !== 'team') continue;
       const reports = [...new Map((match.reports || []).map(report => [String(report.participantKey), report])).values()];
@@ -285,9 +286,8 @@ function scheduleLeaguePhase(client, eventKey, explicit = null) {
   if (day?.status === 'open' && !dayComplete(day, phase)) {
     if (isManualMatchday(current)) return;
     if (day.autoScoredAt && !day.autoScoreAt) return;
-    target = day.autoScoreAt
-      ? new Date(day.autoScoreAt)
-      : new Date(new Date(day.releasedAt).getTime() + MATCHDAY_DURATION_MS);
+    const minimumDeadline = new Date(day.releasedAt).getTime() + MATCHDAY_DURATION_MS;
+    target = new Date(Math.max(minimumDeadline, Date.parse(day.autoScoreAt) || 0));
     callback = () => applyLeagueMatchdayDeadline(client, eventKey, current).catch(console.error);
   } else if (!target) {
     target = event.schedule?.tournamentStartAt ? new Date(event.schedule.tournamentStartAt) : new Date();

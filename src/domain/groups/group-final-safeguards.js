@@ -109,10 +109,10 @@ async function reconcile(client) {
     if (!event.groups?.groups || !Object.keys(event.groups.groups).length) continue;
 
     if (disableFinalMatchdayAutoScore(eventKey)) {
-      // scheduleEvent löscht einen eventuell schon gesetzten 25-Minuten-Timer.
+      // scheduleEvent löscht einen eventuell schon gesetzten 30-Minuten-Timer.
       // Durch autoScoredAt wird für den jeweiligen letzten Gruppenspieltag anschließend kein neuer erzeugt.
       groupReleases.scheduleEvent(client, eventKey);
-      console.info(`[groups] ${eventKey}: automatische 25-Minuten-Wertung am letzten Gruppenspieltag (${finalMatchdayForEvent(event)}) deaktiviert.`);
+      console.info(`[groups] ${eventKey}: automatische 30-Minuten-Wertung am letzten Gruppenspieltag (${finalMatchdayForEvent(event)}) deaktiviert.`);
     }
 
     const current = readEventData(eventKey);

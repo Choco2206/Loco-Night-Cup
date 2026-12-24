@@ -44,7 +44,7 @@ function raw(id = 'ea1', options = {}) {
   }, ...options };
 }
 function session() { return service.createSession('monday', 'group', 'A', 'm1', 'ua'); }
-function manual(token) { return service.propose('monday', token, 'ua', { homeGoals: '3', awayGoals: '1' }); }
+function manual(token) { event.eaResultSessions[token].manualAllowed = true; return service.propose('monday', token, 'ua', { homeGoals: '3', awayGoals: '1' }); }
 
 test('all own matchdays remain selectable regardless of release and automatic score', () => {
   setup(); current().status = 'confirmed'; current().result = { homeGoals: 0, awayGoals: 0, source: 'slot_timeout_0_0' };
@@ -161,6 +161,7 @@ test('knockout confirmation advances the existing bracket and rejects draw repor
   const match = fixture('semi'); match.next = { roundKey: 'final', matchId: 'final', side: 'home' };
   event.knockout = { status: 'running', rounds: { semi_final: { matches: [match] }, final: { matches: [final] } } };
   const token = service.createSession('monday', 'knockout', 'semi_final', 'semi', 'ua');
+  event.eaResultSessions[token].manualAllowed = true;
   assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 1 }), /Sieger/);
   manual(token); service.decide('monday', token, 'ub', true);
   assert.equal(event.knockout.rounds.final.matches[0].home.teamId, 'a');
@@ -186,4 +187,18 @@ test('old confirmations cannot affect a new Cup cycle with the same teams and fi
   setup(); event.cycle = { cycleKey: 'monday_2026-12-21' }; const token = session(); manual(token);
   event.cycle.cycleKey = 'monday_2026-12-28';
   assert.throws(() => service.decide('monday', token, 'ub', true), /geändert/);
+});
+
+test('manual report is unavailable before an EA lookup and becomes available after an empty response', async () => {
+  setup(); const token = session();
+  assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 0 }), /erfolglosen EA-Abruf/);
+  assert.equal(await service.lookup('monday', token, 'ua'), null);
+  assert.equal(service.propose('monday', token, 'ua', { homeGoals: 1, awayGoals: 0 }).proposal.source, 'manual');
+});
+test('a successful EA preview does not permit a manual replacement and confirmed EA results are locked', async () => {
+  setup(); const token = session(); response = [raw()];
+  await service.lookup('monday', token, 'ua');
+  assert.throws(() => service.propose('monday', token, 'ua', { homeGoals: 0, awayGoals: 3 }), /erfolglosen EA-Abruf/);
+  service.propose('monday', token, 'ua'); service.decide('monday', token, 'ub', true);
+  assert.throws(session, /bereits bestätigt/);
 });

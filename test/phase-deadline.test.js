@@ -11,7 +11,7 @@ const matchList = group => (group?.matchdays || []).flatMap(day => day.matches |
 
 Module._load = function loadWithDeadlineMocks(request, parent, isMain) {
   if (request === '../../app/constants') {
-    return { EVENT_KEYS: [], LEAGUE_PHASE_FORMATS: { 2: { matchdays: 1, matchesPerDay: 1, totalMatches: 1 } } };
+    return { EVENT_KEYS: [], GROUP_KEYS: ['A'], LEAGUE_PHASE_FORMATS: { 2: { matchdays: 1, matchesPerDay: 1, totalMatches: 1 } } };
   }
   if (request === '../../storage') return { FILES: {}, readJson: (_file, defaults) => defaults };
   if (request === '../../storage/defaults') return { createSettingsDefault: () => ({}) };
@@ -80,7 +80,7 @@ test('group deadline scores an entirely unreported match as 0:0', async () => {
     },
     meta: {},
   };
-  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:25:00.000Z'));
+  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:30:00.000Z'));
   assert.equal(match.status, 'confirmed');
   assert.deepEqual([match.result.homeGoals, match.result.awayGoals], [0, 0]);
   assert.equal(match.result.source, 'slot_timeout_0_0');
@@ -98,7 +98,7 @@ test('group deadline preserves the first submitted score even if the reports arr
     },
     meta: {},
   };
-  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:25:00.000Z'));
+  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:30:00.000Z'));
   assert.deepEqual([match.result.homeGoals, match.result.awayGoals], [4, 2]);
   assert.equal(match.result.source, 'slot_timeout_report');
 });
@@ -146,7 +146,7 @@ test('league deadline adopts one existing report and completes the matchday', as
     },
     knockout: { status: 'not_created' }, meta: {},
   };
-  await leagueReleases.applyLeagueMatchdayDeadline(null, 'monday', 1, new Date('2026-08-01T22:25:00.000Z'));
+  await leagueReleases.applyLeagueMatchdayDeadline(null, 'monday', 1, new Date('2026-08-01T22:30:00.000Z'));
   assert.equal(match.status, 'confirmed');
   assert.deepEqual([match.result.homeGoals, match.result.awayGoals], [2, 1]);
   assert.equal(match.result.source, 'matchday_timeout_report');
@@ -171,7 +171,7 @@ test('repairs an interrupted league matchday without replacing its fixtures', as
   assert.equal(storedEvent.leaguePhase.matchdays[0].status, 'open');
   assert.equal(match.status, 'open');
   assert.equal(match.release.slot, 1);
-  assert.equal(storedEvent.leaguePhase.matchdays[0].autoScoreAt, '2026-08-01T22:35:00.000Z');
+  assert.equal(storedEvent.leaguePhase.matchdays[0].autoScoreAt, '2026-08-01T22:40:00.000Z');
 });
 
 test('does not release league matchday one early during startup recovery', async () => {
@@ -226,4 +226,37 @@ test('posts league release with invitation window in the main league channel', a
   assert.match(sentPayload.content, /Bitte tragt beide das Ergebnis unverz\u00FCglich nach dem Spiel ein/);
   assert.doesNotMatch(sentPayload.content, /Alle Begegnungen dieses Spieltags/);
   assert.deepEqual(cleanupCalls, [['results', 'league-results'], ['overview', 'league-main']]);
+});
+
+test('running group deadlines are extended to 30 minutes and a stale 25-minute callback cannot score early', async () => {
+  const match = realMatch('buffer');
+  storedEvent = { schedule: { tournamentStartAt: '2026-08-01T22:00:00.000Z' }, groups: { status: 'created',
+    groups: { A: { groupKey: 'A', status: 'running', matchdays: [{ matches: [match] }] } },
+    releases: { groups: { A: { currentSlot: 1, slots: { 1: { releasedAt: '2026-08-01T22:00:00.000Z', autoScoreAt: '2026-08-01T22:25:00.000Z' } } } } },
+  } };
+  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:25:00.000Z'));
+  assert.notEqual(match.status, 'confirmed');
+  assert.equal(storedEvent.groups.releases.groups.A.slots['1'].autoScoreAt, '2026-08-01T22:30:00.000Z');
+  await groupReleases.applyAutoScores(null, 'monday', 'A', 1, new Date('2026-08-01T22:30:00.000Z'));
+  assert.equal(match.result.source, 'slot_timeout_0_0');
+});
+test('last group matchday never receives a zero draw even if an old deadline callback runs', async () => {
+  const match = realMatch('final-group'); match.matchday = 3; match.release.slot = 3;
+  storedEvent = { schedule: { tournamentStartAt: '2026-08-01T22:00:00.000Z' }, groups: { status: 'created',
+    groups: { A: { groupKey: 'A', status: 'running', matchdays: [{ matches: [match] }] } },
+    releases: { groups: { A: { currentSlot: 3, slots: { 3: { releasedAt: '2026-08-01T22:00:00.000Z', autoScoreAt: '2026-08-01T22:25:00.000Z' } } } } },
+  } };
+  await groupReleases.applyAutoScores(null, 'monday', 'A', 3, new Date('2026-08-02T00:00:00.000Z'));
+  assert.notEqual(match.status, 'confirmed');
+  assert.equal(match.result, undefined);
+  assert.equal(storedEvent.groups.releases.groups.A.slots['3'].autoScoreAt, null);
+  assert.equal(storedEvent.groups.releases.groups.A.slots['3'].autoScoreDisabled, true);
+  assert.equal(storedEvent.groups.status, 'created');
+});
+test('league stale 25-minute callback also waits until the 30-minute deadline', async () => {
+  const match = realMatch('league-buffer');
+  storedEvent = { leaguePhase: { phaseType: 'league', formatSize: 2, status: 'running', currentMatchday: 1, slots: [{}, {}], standings: [], messages: {},
+    matchdays: [{ status: 'open', releasedAt: '2026-08-01T22:00:00.000Z', autoScoreAt: '2026-08-01T22:25:00.000Z', matches: [match] }] }, knockout: { status: 'not_created' } };
+  await leagueReleases.applyLeagueMatchdayDeadline(null, 'monday', 1, new Date('2026-08-01T22:25:00.000Z'));
+  assert.notEqual(match.status, 'confirmed');
 });

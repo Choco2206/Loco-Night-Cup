@@ -18,8 +18,11 @@ const {
 } = require('./group-results');
 const { deleteTransientMessagesFromGroupChannel } = require('./group-message-cleanup');
 
+const { isBomberXLocoEvent, BOMBER_X_LOCO_MATCHDAYS } = require('../events/bomber-x-loco-config');
+
 const INVITE_WINDOW_MINUTES = 5;
-const AUTO_SCORE_DELAY_MS = 25 * 60 * 1000;
+function isFinalGroupSlot(event, slot) { return Number(slot) === (isBomberXLocoEvent(event) ? BOMBER_X_LOCO_MATCHDAYS : 3); }
+const AUTO_SCORE_DELAY_MS = 30 * 60 * 1000;
 const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 const timers = new Map();
 
@@ -106,7 +109,10 @@ function normalizeSlotRelease(release, plannedAt) {
   const releasedDate = normalized.releasedAt ? new Date(normalized.releasedAt) : null;
   if (!normalized.releasedAt || Number.isNaN(releasedDate.getTime())) return { ...base, plannedAt: normalized.plannedAt };
   normalized.status = normalized.status && normalized.status !== 'not_released' ? normalized.status : 'released';
-  normalized.autoScoreAt = normalized.autoScoredAt ? null : normalized.autoScoreAt || nowIso(new Date(releasedDate.getTime() + AUTO_SCORE_DELAY_MS));
+  const minimumDeadline = releasedDate.getTime() + AUTO_SCORE_DELAY_MS;
+  const existingDeadline = Date.parse(normalized.autoScoreAt);
+  normalized.autoScoreAt = normalized.autoScoredAt || normalized.autoScoreDisabled ? null
+    : nowIso(new Date(Math.max(minimumDeadline, Number.isFinite(existingDeadline) ? existingDeadline : minimumDeadline)));
   return normalized;
 }
 
@@ -121,6 +127,7 @@ function ensureReleaseState(eventKey, event, now = new Date()) {
     for (const [index, slot] of groupSlots(event, groupKey).entries()) {
       const prior = previousGroup.slots?.[slotKey(slot)] || previousGroup.slots?.[slot];
       slots[slotKey(slot)] = normalizeSlotRelease(prior, index === 0 ? firstPlannedAt : null);
+      if (isFinalGroupSlot(event, slot)) Object.assign(slots[slotKey(slot)], { autoScoreAt: null, autoScoreDisabled: true });
     }
     releasesByGroup[groupKey] = { currentSlot: previousGroup.currentSlot || null, slots };
   }
@@ -161,7 +168,8 @@ function markGroupSlotReleased(eventKey, event, groupKey, slot, now = new Date()
   Object.assign(release, {
     status: 'released', releasedAt, inviteStartAt: releasedAt,
     inviteEndAt: nowIso(addMinutes(now, INVITE_WINDOW_MINUTES)),
-    reminderAt: null, autoScoreAt: nowIso(new Date(now.getTime() + AUTO_SCORE_DELAY_MS)),
+    reminderAt: null, autoScoreAt: isFinalGroupSlot(event, slot) ? null : nowIso(new Date(now.getTime() + AUTO_SCORE_DELAY_MS)),
+    autoScoreDisabled: isFinalGroupSlot(event, slot),
     reminderSentAt: null, autoScoredAt: null,
   });
   getGroupRelease(event, groupKey).currentSlot = slot;
@@ -278,7 +286,8 @@ async function applyAutoScores(client, eventKey, groupKeyOrSlot, slotOrNow, mayb
     for (const key of groupKey ? [groupKey] : groupKeys(event)) {
       const group = getGroup(event, key);
       const release = getSlotRelease(event, key, slot);
-      if (!release || !group) continue;
+      if (!release || !group || isFinalGroupSlot(event, slot) || release.autoScoreDisabled) continue;
+      if (!release.autoScoreAt || now.getTime() < Date.parse(release.autoScoreAt)) continue;
       for (const { match } of getSlotMatches(event, key, slot)) {
         if (match.status === 'confirmed') continue;
         const reports = [...new Map((match.reports || []).map(report => [String(report.participantKey), report])).values()];

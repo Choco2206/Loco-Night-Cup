@@ -60,13 +60,13 @@ test('Discord flow selects the old matchday, previews EA, mentions opponents and
   assert.match(open.replies[0].content, /EA-Ergebnis abrufen/);
   const day = interaction(actionId(open.replies[0]), 'ua', ['1']); await click(day);
   assert.match(toJSON(day.replies[0].components)[0].components[0].options[0].description, /Automatische Wertung/);
-  const select = interaction(actionId(day.replies[0]), 'ua', ['group_A_day_1']); await click(select);
   data = [{ matchId: 'ea-proof', timestamp: Math.floor((now - 10 * 60000) / 1000), clubs: {
     111: { goals: '2', details: { name: 'Loco Squad' } }, 222: { goals: '1', details: { name: 'Locolinho' } },
   } }];
-  const fetch = interaction(actionId(select.replies[0])); await click(fetch);
-  assert.match(fetch.replies[0].content, /2:1/);
-  const adopt = interaction(actionId(fetch.replies[0])); await click(adopt);
+  const select = interaction(actionId(day.replies[0]), 'ua', ['group_A_day_1']); await click(select);
+  assert.match(select.replies[0].content, /2:1/);
+  assert.equal(toJSON(select.replies[0].components)[0].components.length, 1);
+  const adopt = interaction(actionId(select.replies[0])); await click(adopt);
   assert.equal(finalized, 0);
   assert.deepEqual(adopt.sent[0].allowedMentions.users, ['ub', 'cob']);
   assert.match(adopt.sent[0].content, /<@ub>/);

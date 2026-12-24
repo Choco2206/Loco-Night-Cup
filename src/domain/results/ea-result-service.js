@@ -96,7 +96,7 @@ function identifyCandidates(raw, match, teams, event, now = Date.now()) {
     return [{ eaMatchId: matchId, eaReferenceAt: new Date(at).toISOString(), homeGoals: scores[0], awayGoals: scores[1] }];
   });
 }
-async function lookup(eventKey, token, userId) {
+async function lookupOnce(eventKey, token, userId) {
   const event = readEventData(eventKey);
   const { session, match } = sessionContext(event, token, userId);
   assertEditable(event, session.phase, match);
@@ -118,12 +118,29 @@ async function lookup(eventKey, token, userId) {
   });
   return candidate;
 }
+async function lookup(eventKey, token, userId) {
+  const setManualAllowed = allowed => updateEventData(eventKey, event => {
+    sessionContext(event, token, userId);
+    event.eaResultSessions[token].manualAllowed = allowed;
+    if (allowed) delete event.eaResultSessions[token].candidate;
+    return event;
+  });
+  try {
+    const found = await lookupOnce(eventKey, token, userId);
+    setManualAllowed(!found);
+    return found;
+  } catch (error) {
+    setManualAllowed(true);
+    throw error;
+  }
+}
 function propose(eventKey, token, userId, manual = null) {
   let outcome;
   updateEventData(eventKey, event => {
     const { session, match } = sessionContext(event, token, userId);
     assertEditable(event, session.phase, match);
     if (match.eaResultProposal?.status === 'pending') throw new Error('Eine Meldung wartet bereits auf Bestätigung.');
+    if (manual && !session.manualAllowed) throw new Error('Manuell melden ist erst nach einem erfolglosen EA-Abruf möglich.');
     const score = manual || session.candidate;
     if (!score || ![score.homeGoals, score.awayGoals].every(n => /^\d{1,2}$/.test(String(n)))) throw new Error('Bitte gültige Tore zwischen 0 und 99 eingeben.');
     if (session.phase === 'knockout' && Number(score.homeGoals) === Number(score.awayGoals)) throw new Error('In der K.O.-Phase muss ein Sieger feststehen.');
