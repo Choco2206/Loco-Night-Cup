@@ -44,6 +44,8 @@ const { refreshManagersWithoutTeamMessageIfTracked } = require('../admin/manager
 const { syncTeamGroupAccess } = require('../groups/group-access-sync');
 const { resolveClub } = require('../team-of-the-tournament');
 
+const { createSelection, getSelection, pickClub, finishSelection, selectionPayload } = require('./ea-club-selection');
+
 const EPHEMERAL = 64;
 const LOGO_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -224,7 +226,58 @@ async function openLogoUpload({ interaction, client, team, settings, channelId }
   return { instruction, expiresAt };
 }
 
+async function resolveClubOrOfferSelection(interaction, clubName, mode, data) {
+  try { return await resolveClub(clubName); }
+  catch (error) {
+    if (error?.code !== 'EA_CLUB_SELECTION_REQUIRED' || !error.candidates?.length) throw error;
+    const entry = createSelection({ userId: interaction.user.id, guildId: interaction.guild.id,
+      candidates: error.candidates, mode, data });
+    await interaction.editReply(selectionPayload(entry));
+    return undefined;
+  }
+}
+
+async function finishRegistration(interaction, client, settings, data, eaClub) {
+  const team = createTeam({ ...data, managerUserId: interaction.user.id, settings, eaClub });
+  await syncManagerRoleForUser(interaction.guild, interaction.user.id, settings);
+  await openLogoUpload({ interaction, client, team, settings, channelId: settings.channels.teamRegistrationChannelId });
+  await refreshRegisteredTeamsOverview(client);
+  await refreshTeamStreamList(client);
+  await refreshManagersWithoutTeamMessageIfTracked({ client, guild: interaction.guild });
+  await interaction.editReply({
+    content: `Team **${team.clubName}** wurde angelegt.${team.eaClub ? ` EA-Club **${team.eaClub.name}** (ID: ${team.eaClub.clubId}) wurde verknüpft.` : ' Ohne EA-Club-Verknüpfung erfolgt keine Team-of-the-Tournament-Wertung.'}\nBitte lade dein Logo innerhalb von 10 Minuten im ${teamRegistrationChannelLabel(settings)} hoch. Erlaubt: PNG/JPG/WEBP, max. ${settings.teams.maxLogoFileSizeMb} MB.`,
+    components: [], embeds: [], allowedMentions: { parse: [] },
+  });
+}
+
+async function handleEaSelection(interaction, client) {
+  const [action, id, rawPage] = interaction.customId.split(':');
+  if (!['team_ea_pick', 'team_ea_page'].includes(action)) return false;
+  requireGuild(interaction);
+  await interaction.deferUpdate();
+  const entry = getSelection(id, interaction.user.id, interaction.guild.id);
+  const settings = getSettings();
+  if (entry.mode === 'register') await requireStrictManagerRegistrationRole(interaction, settings);
+  else requireTeamAccess(findTeamById(entry.data.teamId), interaction.user.id);
+  getSelection(id, interaction.user.id, interaction.guild.id);
+  if (action === 'team_ea_page') {
+    await interaction.editReply(selectionPayload(entry, Number(rawPage)));
+    return true;
+  }
+  const eaClub = pickClub(entry, interaction.values?.[0]);
+  entry.busy = true;
+  // Consume before any write: replay/double-click cannot create a second team.
+  finishSelection(id);
+  if (entry.mode === 'register') await finishRegistration(interaction, client, settings, entry.data, eaClub);
+  else {
+    const team = updateTeamEaClub({ teamId: entry.data.teamId, eaClub, actorUserId: interaction.user.id });
+    await interaction.editReply({ content: `EA-Club **${team.eaClub.name}** (ID: ${team.eaClub.clubId}) wurde verknüpft. Die Spieler können jetzt für das Team of the Tournament gewertet werden.`, components: [], embeds: [], allowedMentions: { parse: [] } });
+  }
+  return true;
+}
+
 async function handleButton(interaction, client) {
+  if (interaction.customId.startsWith('team_ea_page:')) return handleEaSelection(interaction, client);
   const settings = getSettings();
 
   if (interaction.customId === 'team_register_open') {
@@ -348,18 +401,10 @@ async function handleModal(interaction, client) {
     const clubName = interaction.fields.getTextInputValue('club_name');
     const twitchUrls = [1, 2, 3].map(index => interaction.fields.getTextInputValue(`twitch_url_${index}`));
     const eaClubName = interaction.fields.getTextInputValue('ea_club_name');
-    const eaClub = eaClubName.trim() ? await resolveClub(eaClubName) : null;
-    const team = createTeam({ clubName, managerUserId: interaction.user.id, settings, twitchUrls, eaClub });
-    await syncManagerRoleForUser(interaction.guild, interaction.user.id, settings);
-    await openLogoUpload({ interaction, client, team, settings, channelId: settings.channels.teamRegistrationChannelId });
-    await refreshRegisteredTeamsOverview(client);
-    await refreshTeamStreamList(client);
-    await refreshManagersWithoutTeamMessageIfTracked({ client, guild: interaction.guild });
-    await interaction.editReply({
-      content: `Team **${team.clubName}** wurde angelegt.${team.eaClub ? ` EA-Club **${team.eaClub.name}** wurde verknüpft.` : ' Ohne EA-Club-Verknüpfung erfolgt keine Team-of-the-Tournament-Wertung.'}\nBitte lade dein Logo innerhalb von 10 Minuten im ${teamRegistrationChannelLabel(settings)} hoch. Erlaubt: PNG/JPG/WEBP, max. ${settings.teams.maxLogoFileSizeMb} MB.`,
-      components: [],
-      embeds: [],
-    });
+    const data = { clubName, twitchUrls };
+    const eaClub = eaClubName.trim() ? await resolveClubOrOfferSelection(interaction, eaClubName, 'register', data) : null;
+    if (eaClub === undefined) return true;
+    await finishRegistration(interaction, client, settings, data, eaClub);
     return true;
   }
 
@@ -367,7 +412,9 @@ async function handleModal(interaction, client) {
     requireGuild(interaction);
     await interaction.deferReply({ flags: EPHEMERAL });
     const [, teamId] = interaction.customId.split(':');
-    const eaClub = await resolveClub(interaction.fields.getTextInputValue('ea_club_name'));
+    requireTeamAccess(findTeamById(teamId), interaction.user.id);
+    const eaClub = await resolveClubOrOfferSelection(interaction, interaction.fields.getTextInputValue('ea_club_name'), 'link', { teamId });
+    if (eaClub === undefined) return true;
     const team = updateTeamEaClub({ teamId, eaClub, actorUserId: interaction.user.id });
     await interaction.editReply({ content: `EA-Club **${team.eaClub.name}** (ID: ${team.eaClub.clubId}) wurde verknüpft. Die Spieler können jetzt für das Team of the Tournament gewertet werden.` });
     return true;
@@ -432,6 +479,7 @@ async function handleUserSelect(interaction, client) {
 }
 
 async function handleStringSelect(interaction, client) {
+  if (interaction.customId.startsWith('team_ea_pick:')) return handleEaSelection(interaction, client);
   if (!interaction.customId.startsWith('team_remove_covm_select:')) return false;
 
   requireGuild(interaction);

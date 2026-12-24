@@ -30,7 +30,7 @@ function runJob(job,signal){
 }
 
 async function fetchWithPython(url,options={}){
- const allowed=new Set(['allTimeLeaderboard/search','clubs/matches','members/stats']);
+ const allowed=new Set(['allTimeLeaderboard/search','currentSeasonLeaderboard/search','clubs/matches','members/stats']);
  const endpoint=url.pathname.replace(/^\/api\/fc\//,'');
  if(url.origin!=='https://proclubs.ea.com'||!allowed.has(endpoint))throw new Error('Unzulässige EA-Adresse.');
  const result=await runJob({endpoint,params:Object.fromEntries(url.searchParams)},options.signal);

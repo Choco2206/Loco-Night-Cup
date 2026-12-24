@@ -26,11 +26,15 @@ def build_request(job):
     if platform not in PLATFORMS:
         raise ValueError('Invalid platform')
     clean = {'platform': platform}
-    if endpoint == 'allTimeLeaderboard/search':
+    if endpoint in {'allTimeLeaderboard/search', 'currentSeasonLeaderboard/search'}:
         name = str(params.get('clubName', '')).strip()
         if not name or len(name) > 100:
             raise ValueError('Invalid club name')
         clean['clubName'] = name
+        count = int(params.get('maxResultCount', 100))
+        if not 1 <= count <= 100:
+            raise ValueError('Invalid search count')
+        clean['maxResultCount'] = count
     elif endpoint in {'clubs/matches', 'members/stats'}:
         key = 'clubId' if endpoint == 'members/stats' else 'clubIds'
         club = str(params.get(key, ''))
@@ -64,7 +68,7 @@ def run(job, opener=None):
             if len(body) > 8 * 1024 * 1024:
                 return {'ok': False, 'status': 502, 'error': 'Response too large'}
             data = json.loads(body)
-            if data is None and job['endpoint'] in {'clubs/matches', 'allTimeLeaderboard/search'}:
+            if data is None and job['endpoint'] in {'clubs/matches', 'allTimeLeaderboard/search', 'currentSeasonLeaderboard/search'}:
                 data = []
             return {'ok': True, 'status': response.status, 'data': data}
     except urllib.error.HTTPError as error:

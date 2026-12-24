@@ -151,20 +151,43 @@ function normalizeClub(raw) {
   return { clubId: String(clubId), name: String(name), raw };
 }
 
-async function searchClubs(clubName, platform = DEFAULT_PLATFORM) {
-  const payload = await requestJson('allTimeLeaderboard/search', { platform, clubName }, { operation: 'club_search' });
-  return clubArray(payload).map(normalizeClub).filter(Boolean);
+function normalizedClubName(name) {
+  return String(name || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('de');
+}
+
+async function searchClubs(clubName, platform = DEFAULT_PLATFORM, scope = 'all_time') {
+  const path = scope === 'current_season' ? 'currentSeasonLeaderboard/search' : 'allTimeLeaderboard/search';
+  const payload = await requestJson(path, { platform, clubName, maxResultCount: 100 }, { operation: 'club_search' });
+  const unique = new Map();
+  for (const raw of clubArray(payload)) {
+    const club = normalizeClub(raw);
+    if (club && !unique.has(club.clubId)) unique.set(club.clubId, { ...club, platform });
+  }
+  return [...unique.values()];
 }
 
 async function resolveClub(clubName, platform = DEFAULT_PLATFORM) {
-  const cleanName = String(clubName || '').trim();
+  const cleanName = String(clubName || '').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
   if (!cleanName) return null;
-  const clubs = await searchClubs(cleanName, platform);
-  const exact = clubs.filter(club => club.name.localeCompare(cleanName, 'de', { sensitivity: 'base' }) === 0);
-  if (exact.length === 1) return { ...exact[0], platform };
-  if (!exact.length && clubs.length === 1) return { ...clubs[0], platform };
-  if (!clubs.length) throw new Error(`EA-Club **${cleanName}** wurde nicht gefunden.`);
-  throw new Error(`EA-Clubname **${cleanName}** ist nicht eindeutig. Bitte gib den Namen exakt wie in EA FC ein.`);
+  let clubs = await searchClubs(cleanName, platform);
+  const matches = () => clubs.filter(club => normalizedClubName(club.name) === normalizedClubName(cleanName));
+  let exact = matches();
+  if (exact.length === 1) return exact[0];
+  // The all-time index can lag behind a renamed/new club. Do not select a
+  // partial match before checking the current-season index as well.
+  if (!exact.length) {
+    const current = await searchClubs(cleanName, platform, 'current_season');
+    const unique = new Map(clubs.map(club => [club.clubId, club]));
+    for (const club of current) unique.set(club.clubId, club);
+    clubs = [...unique.values()];
+    exact = matches();
+    if (exact.length === 1) return exact[0];
+  }
+  if (!clubs.length) throw new Error(`EA-Club **${cleanName}** wurde nicht gefunden. Prüfe den Ingame-Namen und versuche es später erneut.`);
+  const error = new Error(`EA liefert mehrere oder nur ähnliche Clubs zu **${cleanName}**. Bitte wähle den richtigen Verein aus.`);
+  error.code = 'EA_CLUB_SELECTION_REQUIRED';
+  error.candidates = exact.length > 1 ? exact : clubs;
+  throw error;
 }
 
 

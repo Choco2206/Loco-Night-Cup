@@ -18,6 +18,13 @@ class TransportTest(unittest.TestCase):
         for endpoint, params in [('https://other.example',{}),('clubs/matches',{'clubIds':'../bad'}),('clubs/matches',{'clubIds':'1','maxResultCount':50})]:
             self.assertFalse(ea_transport.run({'endpoint':endpoint,'params':params})['ok'])
 
+    def test_current_season_search_is_allowed_and_search_count_is_bounded(self):
+        request = ea_transport.build_request({'endpoint':'currentSeasonLeaderboard/search','params':{'clubName':'Legacy x','maxResultCount':100}})
+        self.assertIn('currentSeasonLeaderboard/search?', request.full_url)
+        self.assertIn('maxResultCount=100', request.full_url)
+        for count in [0, 101, 'bad']:
+            self.assertFalse(ea_transport.run({'endpoint':'currentSeasonLeaderboard/search','params':{'clubName':'Legacy x','maxResultCount':count}})['ok'])
+
     def test_proxy_is_explicitly_disabled(self):
         class Opener:
             def open(self, request, timeout):
