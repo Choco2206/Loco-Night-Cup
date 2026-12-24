@@ -184,9 +184,17 @@ function markGroupSlotReleased(eventKey, event, groupKey, slot, now = new Date()
 async function postReleaseMessage(client, eventKey, event, groupKey, slot) {
   const release = getSlotRelease(event, groupKey, slot);
   const group = getGroup(event, groupKey);
-  if (!client || !release?.releasedAt || !group?.channelId || release.releaseMessageIds?.[groupKey]) return;
+  if (!client || !release?.releasedAt || !group?.channelId) return;
   const channel = await client.channels.fetch(group.channelId).catch(() => null);
   if (!channel) return;
+  const messageId = release.releaseMessageIds?.[groupKey];
+  if (messageId) {
+    const existing = await channel.messages.fetch(messageId).catch(error => {
+      if (error?.code === 10008) return null;
+      throw error;
+    });
+    if (existing) return;
+  }
   const content = [
     `✅ Gruppe ${groupKey}: Spieltag ${slot} ist freigegeben`, '',
     `Einladezeit: ${formatHm(new Date(release.inviteStartAt))} - ${formatHm(new Date(release.inviteEndAt))} Uhr`, '',
@@ -396,6 +404,16 @@ async function initGroupReleases(client) {
     }
     scheduleEvent(client, eventKey);
     await maybeReleaseNextSlot(client, eventKey).catch(error => console.error('Gruppen-Spielfreigabe beim Start fehlgeschlagen:', error));
+    const currentEvent = readEventData(eventKey);
+    ensureReleaseState(eventKey, currentEvent);
+    for (const groupKey of groupKeys(currentEvent)) {
+      for (const slot of groupSlots(currentEvent, groupKey)) {
+        if (getSlotRelease(currentEvent, groupKey, slot)?.releasedAt && !isSlotComplete(currentEvent, groupKey, slot)) {
+          await postReleaseMessage(client, eventKey, currentEvent, groupKey, slot).catch(error => console.error('Gruppen-Freigabenachricht konnte nicht wiederhergestellt werden:', error));
+          break;
+        }
+      }
+    }
     await maybeCreateKnockoutAfterGroupsComplete(client, eventKey).catch(error => console.error('K.O.-Auto-Erstellung beim Start fehlgeschlagen:', error));
   }
 }

@@ -66,13 +66,20 @@ function buildScheduleButtons(group) {
   );
 }
 
+function freshMessagePayload(payload) {
+  return { ...payload,
+    ...(Array.isArray(payload.attachments) ? { attachments: payload.attachments.map(item => ({ ...item })) } : {}),
+    ...(Array.isArray(payload.files) ? { files: [...payload.files] } : {}),
+  };
+}
+
 async function upsertMessage(channel, messageId, payload, label, { sendIfMissing = true } = {}) {
   const existing = messageId ? await channel.messages.fetch(messageId).catch(error => { if (error?.code === 10008) return null; throw error; }) : null;
   if (existing) {
     try {
-      return await existing.edit(payload);
+      return await existing.edit(freshMessagePayload(payload));
     } catch (error) {
-      if (error?.code === 10008 && sendIfMissing) return channel.send(payload);
+      if (error?.code === 10008 && sendIfMissing) return channel.send(freshMessagePayload(payload));
       console.error(`Gruppe ${label}: vorhandene Message konnte nicht aktualisiert werden.`, error);
       throw error;
     }
@@ -83,7 +90,7 @@ async function upsertMessage(channel, messageId, payload, label, { sendIfMissing
   }
 
   try {
-    return await channel.send(payload);
+    return await channel.send(freshMessagePayload(payload));
   } catch (error) {
     console.error(`Gruppe ${label}: Message konnte nicht gesendet werden. Bitte Bot-Berechtigungen prüfen.`, error);
     throw error;

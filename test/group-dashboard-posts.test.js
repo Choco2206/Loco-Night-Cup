@@ -4,14 +4,20 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const discord = require('discord.js');
-function harness({ renderFails = false, deleteFails = false, supported = true } = {}) {
+function harness({ renderFails = false, deleteFails = false, supported = true, serialize = false } = {}) {
   const edits = [], sends = [], deletes = [], fetches = [];
   const event = { eventKey: 'thursday', format: { size: 32 }, groups: { groups: {} } };
   const group = { groupKey: 'A', eventKey: 'thursday', slots: [], matchdays: [], tableMessageId: 'old-table', resultsTableMessageId: 'old-results-table' };
   const messages = new Map();
-  const add = id => messages.set(id, { id, author: { bot: true, id: 'bot' }, edit: async payload => { edits.push({ id, payload }); return { id }; }, delete: async () => { if (deleteFails) throw Error('temporary delete error'); deletes.push(id); messages.delete(id); } });
+  const serializePayload = payload => {
+    if (!serialize || !payload.files?.length) return;
+    discord.MessagePayload.create({ client: { options: {} } }, payload).resolveBody();
+    const ids = payload.attachments.map(item => item.id);
+    assert.equal(new Set(ids).size, ids.length, 'Discord attachment IDs must be unique');
+  };
+  const add = id => messages.set(id, { id, author: { bot: true, id: 'bot' }, edit: async payload => { serializePayload(payload); edits.push({ id, payload }); return { id }; }, delete: async () => { if (deleteFails) throw Error('temporary delete error'); deletes.push(id); messages.delete(id); } });
   ['teams', 'old-table', 'schedule', 'old-results-table', 'results-schedule'].forEach(add);
-  const channel = id => ({ id, client: { user: { id: 'bot' } }, messages: { fetch: async id => { fetches.push(id); if (!messages.has(id)) throw Object.assign(Error('unknown'), { code: 10008 }); return messages.get(id); } }, send: async payload => { const id = 'new-' + sends.length; sends.push(payload); add(id); return { id }; } });
+  const channel = id => ({ id, client: { user: { id: 'bot' } }, messages: { fetch: async id => { fetches.push(id); if (!messages.has(id)) throw Object.assign(Error('unknown'), { code: 10008 }); return messages.get(id); } }, send: async payload => { serializePayload(payload); const id = 'new-' + sends.length; sends.push(payload); add(id); return { id }; } });
   event.groups.groups.A = group;
   const fallback = new Proxy({}, { get: () => () => null });
   const deps = {
@@ -54,4 +60,13 @@ test('confirmed missing Discord messages are recreated without blocking the rema
   const refs = await h.api.upsertGroupPosts(h.channel('group'), h.group, h.refs, h.channel('results'));
   assert.equal(h.sends.length, 2); assert.equal(refs.scheduleMessageId, 'new-0'); assert.equal(refs.resultsScheduleMessageId, 'new-1');
   assert.equal(h.event.groups.groups.A.scheduleMessageId, 'new-0'); assert.equal(h.event.groups.groups.A.resultsScheduleMessageId, 'new-1');
+});
+
+test('Discord serialization does not share attachment IDs across overview and result uploads', async () => {
+  const h = harness({ serialize: true });
+  h.messages.delete('schedule'); h.messages.delete('results-schedule');
+  const refs = await h.api.upsertGroupPosts(h.channel('group'), h.group, h.refs, h.channel('results'));
+  await h.api.upsertGroupPosts(h.channel('group'), h.group, refs, h.channel('results'));
+  assert.equal(h.sends.length, 2);
+  for (const payload of h.sends) assert.equal(payload.attachments.length, 1);
 });
