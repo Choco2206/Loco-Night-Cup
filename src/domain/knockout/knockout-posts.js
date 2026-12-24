@@ -376,8 +376,8 @@ function buildRoundButtons(eventKey, roundKey) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`ko_result_open:${eventKey}:${roundKey}`)
-      .setLabel('Ergebnis eintragen')
-      .setEmoji('⚽')
+      .setLabel('EA-Ergebnis abrufen')
+      .setEmoji('📡')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`ko_admin_result_open:${eventKey}:${roundKey}`)

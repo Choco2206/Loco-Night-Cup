@@ -69,3 +69,14 @@ Beim Start prüft der Bot Python, bevor er sich bei Discord anmeldet. Die besteh
 Die Spielzuordnung prüft weiterhin Club-IDs, Zeitfenster, Ergebnis und bereits verwendete Match-IDs. Eine erfolgreiche Verbindung korrigiert keine veralteten Clubverknüpfungen. Bestehende Teams und Wertungen bleiben auf dem vorhandenen `/app/data`-Volume.
 
 Prüfung: `npm run test:ea`, `npm run lint`, `python3 -m unittest discover -s test -p '*_transport_test.py'`. Der Railway-Test prüft die Suche nach Loco Squad und Rote Teufel eC, rohe Spielerstatistiken sowie die TOTT-Verarbeitung ohne echte Ergebnisänderung.
+
+
+### EA-Ergebnisse melden
+
+Der Button **EA-Ergebnis abrufen** zeigt die eigenen Begegnungen nach Spieltag, auch vor der Freigabe und nach einer automatischen 0:0-Wertung. Danach kann der Manager den EA-Spielbericht über den bestehenden direkten Python-Transport suchen oder das Ergebnis manuell melden. Eine EA-Vorschau wird erst mit „Ergebnis übernehmen“ an den Gegner geschickt. Der gegnerische VM oder Co-VM muss ausdrücklich bestätigen; dieser neue Ablauf übernimmt Ergebnisse nicht nach einem Zwei-Minuten-Timer. Beide Teams erhalten danach dieselbe aktualisierte Statusnachricht.
+
+Die bisherige automatische Zeitwertung bleibt bestehen. Eine vorgeschlagene Korrektur verändert diese Wertung erst bei Bestätigung. Nach Erstellung der K.O.-Phase sind Korrekturen automatischer Gruppenergebnisse nur über Admins möglich. Regulär bestätigte Ergebnisse und Admin-Entscheidungen können Teams nicht überschreiben. Meldungen und Bestätigungszuordnungen sind im Event gespeichert und überstehen einen Neustart.
+
+EA-Berichte werden anhand beider Club-IDs und des Begegnungszeitraums zugeordnet. Bei nur einer Club-Verknüpfung muss zusätzlich der Gegnername exakt zugeordnet werden können. Mehrdeutige Berichte, DNF und K.O.-Unentschieden werden zur manuellen Meldung verwiesen. Ein leerer Abruf erzeugt kein Ergebnis. Pro Club liefert EA nur die letzten zehn Freundschaftsspiele. Für bestätigte EA-Ergebnisse bleiben Match-ID und ursprünglicher EA-Zeitpunkt für die TOTT-Erfassung fest; fremde Spielberichte dürfen nicht als Ersatz verwendet werden. Die bestehende Punkte-, Ranking- und Hall-of-Fame-Verarbeitung bleibt am bestätigten Ergebnis angeschlossen.
+
+Prüfungen: `npm run test:results`, `npm run test:ea`, `PYTHONPATH=. python3 test/ea_python_transport_test.py`, `npm run lint`.

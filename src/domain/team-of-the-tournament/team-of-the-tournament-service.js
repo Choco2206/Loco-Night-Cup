@@ -461,7 +461,9 @@ async function captureOnceInternal(eventKey, requestedMatch) {
   }
   const candidates = ownCapture
     ? matches.filter(match => eaMatchId(match) === String(ownCapture.eaMatchId))
-    : matches;
+    : lncMatch.result?.eaMatchId
+      ? matches.filter(match => eaMatchId(match) === String(lncMatch.result.eaMatchId))
+      : matches;
   const knockout = Object.values(readEventData(eventKey)?.knockout?.rounds || {})
     .some(round => (round.matches || []).some(match => String(match.id) === String(lncMatch.id)));
   const selected = selectEaMatch(candidates, lncMatch, linked, excludedIds, { knockout });
@@ -479,7 +481,7 @@ async function captureOnceInternal(eventKey, requestedMatch) {
       const existingRows = (readEventData(eventKey)?.ceremony?.teamOfTheTournament?.performances || [])
         .filter(row => String(row.lncMatchId) === String(lncMatch.id) && String(row.teamId) === String(team.id));
       if (existingRows.length) continue;
-      const ownCandidates = matches.filter(match => (!knockout || !hasDnf(match))
+      const ownCandidates = (lncMatch.result?.eaMatchId ? candidates : matches).filter(match => (!knockout || !hasDnf(match))
         && linkedTeamScoreMatches(match, lncMatch, team, team.eaClub.clubId));
       const ownSelected = selectEaMatch(ownCandidates, lncMatch, [team], excludedIds);
       if (!ownSelected.match) continue;

@@ -343,6 +343,7 @@ function setAdminResult({ eventKey, roundKey, matchId, adminUserId, homeGoals, a
 }
 
 module.exports = {
+  applyConfirmedResult,
   autoConfirmFirstReport,
   getAdminSelectableMatches,
   getMatches,

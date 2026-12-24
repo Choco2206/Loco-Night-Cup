@@ -13,7 +13,7 @@ const { renderLeagueSchedule, renderLeagueTable } = require('../../../utils/leag
 const { LEAGUE_PHASE_FORMATS, LEAGUE_PHASE_VIDEO_CHANNEL_NAME } = require('../../app/constants');
 
 function buildLeaguePhaseButtons(eventKey) { return new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`group_result_open:${eventKey}:league`).setLabel('Ergebnis eintragen').setEmoji('⚽').setStyle(ButtonStyle.Primary),
+  new ButtonBuilder().setCustomId(`group_result_open:${eventKey}:league`).setLabel('EA-Ergebnis abrufen').setEmoji('📡').setStyle(ButtonStyle.Primary),
   new ButtonBuilder().setCustomId(`group_admin_result_open:${eventKey}:league`).setLabel('Admin-Ergebnis').setEmoji('🛠️').setStyle(ButtonStyle.Danger),
   new ButtonBuilder().setCustomId(`group_replacement_open:${eventKey}:league`).setLabel('Nachrücker einsetzen').setEmoji('🔁').setStyle(ButtonStyle.Secondary)
 ); }

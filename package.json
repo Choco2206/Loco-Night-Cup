@@ -8,7 +8,8 @@
     "lint": "node scripts/check-syntax.js",
     "typecheck": "node scripts/check-syntax.js",
     "test": "node test/run.js",
-    "test:ea": "node --test test/ea-python-transport.test.js test/tott-ea-request-queue.test.js test/tott-capture-recovery.test.js test/tott-match-identification.test.js test/tott-tracker.test.js test/tott-post-grace.test.js"
+    "test:ea": "node --test test/ea-python-transport.test.js test/tott-ea-request-queue.test.js test/tott-capture-recovery.test.js test/tott-match-identification.test.js test/tott-tracker.test.js test/tott-post-grace.test.js",
+    "test:results": "node --test test/ea-result-service.test.js test/ea-result-interactions.test.js test/result-auto-confirm.test.js"
   },
   "engines": {
     "node": "20.x"

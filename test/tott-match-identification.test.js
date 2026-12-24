@@ -277,3 +277,22 @@ test('403 with no successful history is an access error, not a missing match, an
   assert.equal((await h.api.captureOnceForTest('test', h.lnc)).captured, true);
   assert.equal(h.event.ceremony.teamOfTheTournament.performances.length, 2);
 });
+
+test('confirmed EA result keeps the selected report identity during late TOTT recovery', async () => {
+  const h = setup();
+  const approved = match('approved-report');
+  h.lnc.result = { ...h.lnc.result, source: 'ea_confirmed', eaMatchId: 'approved-report',
+    eaReferenceAt: h.lnc.result.confirmedAt, confirmedAt: '2026-10-16T03:00:00Z' };
+  h.respond({ 101: [approved], 102: [approved] });
+  const captured = await h.api.captureOnceForTest('test', h.lnc);
+  assert.equal(captured.captured, true);
+  assert.equal(h.event.ceremony.teamOfTheTournament.capturedMatches[0].eaMatchId, 'approved-report');
+});
+test('TOTT never substitutes a different report when the explicitly approved EA match is missing', async () => {
+  const h = setup();
+  h.lnc.result = { ...h.lnc.result, source: 'ea_confirmed', eaMatchId: 'approved-but-missing' };
+  h.respond({ 101: [match('other')], 102: [match('other')] });
+  const captured = await h.api.captureOnceForTest('test', h.lnc);
+  assert.equal(captured.captured, false);
+  assert.equal(h.event.ceremony?.teamOfTheTournament?.performances?.length || 0, 0);
+});

@@ -83,7 +83,7 @@ async function ensureChannel(guild, parentId, name, existingId, userIds, roleId 
 
 function resultButtons(eventKey) {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder().setCustomId(`ko_result_open:${eventKey}:${ROUND_KEY}`).setLabel('Ergebnis eintragen').setEmoji('⚽').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`ko_result_open:${eventKey}:${ROUND_KEY}`).setLabel('EA-Ergebnis abrufen').setEmoji('📡').setStyle(ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`ko_admin_result_open:${eventKey}:${ROUND_KEY}`).setLabel('Admin-Ergebnis').setEmoji('🛠️').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId(`ko_replace_open:${eventKey}:${ROUND_KEY}`).setLabel('Team ersetzen').setStyle(ButtonStyle.Secondary),
   );

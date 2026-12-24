@@ -194,6 +194,7 @@ async function main() {
       if (await videoRequestSystem.handleInteraction(interaction, client)) return;
       if (await tournamentLeadershipSystem.handleInteraction(interaction, client)) return;
       if (await adminSystem.handleInteraction(interaction, client)) return;
+      if (await require('./src/domain/results/ea-result-interactions').handleInteraction(interaction, client)) return;
       if (await groupSystem.handleGroupInteraction(interaction, client)) return;
       if (await knockoutSystem.handleKnockoutInteraction(interaction, client)) return;
       if (await roleSystem.handleInteraction(interaction, client)) return;

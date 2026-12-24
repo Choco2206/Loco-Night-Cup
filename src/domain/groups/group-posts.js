@@ -48,8 +48,8 @@ function buildScheduleButtons(group) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
       .setCustomId(`group_result_open:${group.eventKey}:${group.groupKey}`)
-      .setLabel('Ergebnis eintragen')
-      .setEmoji('⚽')
+      .setLabel('EA-Ergebnis abrufen')
+      .setEmoji('📡')
       .setStyle(ButtonStyle.Primary),
     new ButtonBuilder()
       .setCustomId(`group_admin_result_open:${group.eventKey}:${group.groupKey}`)
