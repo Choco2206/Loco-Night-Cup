@@ -152,41 +152,65 @@ function drawScore(ctx, value, box, scaleX, scaleY, layouts) {
   });
 }
 
-function drawLargeNightCupBackground(ctx, layout) {
-  const { width, height } = layout.reference;
-  ctx.fillStyle = '#11131a'; ctx.fillRect(0, 0, width, height);
-  ctx.fillStyle = '#d42132'; ctx.fillRect(0, 0, width, 10);
-  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.font = '700 58px Oxanium'; ctx.fillStyle = '#ffffff';
-  ctx.fillText('LOCO NIGHT CUP', width / 2, 78);
-  ctx.font = '700 30px Open Sans'; ctx.fillStyle = '#f44b59';
-  ctx.fillText(layout.kind === 'qualification' ? '32 TEAMS · BEREIT FÜR DIE K.O.-PHASE' : 'SECHZEHNTELFINALE', width / 2, 146);
-  const count = layout.kind === 'qualification' ? 32 : 16;
-  const columnWidth = layout.kind === 'qualification' ? 480 : 960;
-  for (let i = 0; i < count; i++) {
-    const x = Math.floor(i / 8) * columnWidth + 20, y = 252 + (i % 8) * 126;
-    ctx.fillStyle = '#20232d'; ctx.fillRect(x, y - 45, columnWidth - 40, 90);
-    ctx.fillStyle = '#d42132'; ctx.fillRect(x, y - 45, 4, 90);
-    if (layout.kind === 'round') {
-      ctx.textAlign = 'left'; ctx.font = '700 15px Open Sans'; ctx.fillStyle = '#f44b59';
-      ctx.fillText(`M${i + 1}`, x + 10, y - 35);
+function drawLargeNightCupFrames(ctx, layout, scaleX, scaleY) {
+  ctx.save();
+  ctx.scale(scaleX, scaleY);
+  function panel(x, y, width, height, accent) {
+    const bevel = 11;
+    ctx.beginPath(); ctx.moveTo(x + bevel, y);
+    ctx.lineTo(x + width - bevel, y); ctx.lineTo(x + width, y + bevel);
+    ctx.lineTo(x + width, y + height - bevel); ctx.lineTo(x + width - bevel, y + height);
+    ctx.lineTo(x + bevel, y + height); ctx.lineTo(x, y + height - bevel);
+    ctx.lineTo(x, y + bevel); ctx.closePath();
+    const fill = ctx.createLinearGradient(0, y, 0, y + height);
+    fill.addColorStop(0, '#17191e'); fill.addColorStop(0.5, '#090a0d'); fill.addColorStop(1, '#16181e');
+    ctx.fillStyle = fill; ctx.fill();
+    const metal = ctx.createLinearGradient(0, y, 0, y + height);
+    metal.addColorStop(0, '#f2f2ef'); metal.addColorStop(0.22, '#64666c');
+    metal.addColorStop(0.5, '#101116'); metal.addColorStop(0.8, '#b8bac0'); metal.addColorStop(1, '#ecece8');
+    ctx.strokeStyle = metal; ctx.lineWidth = 5; ctx.stroke();
+    ctx.strokeStyle = accent; ctx.lineWidth = 2;
+    ctx.shadowColor = accent; ctx.shadowBlur = 11; ctx.stroke(); ctx.shadowBlur = 0;
+  }
+  if (layout.kind === 'qualification') {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 27px Open Sans'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('DIESE 32 TEAMS SIND QUALIFIZIERT', 960, 421);
+    for (let i = 0; i < 32; i++) {
+      const column = Math.floor(i / 8), x = column * 480, y = 480 + (i % 8) * 90;
+      const accent = ['#ff334d', '#f2bd61', '#f2bd61', '#4489ff'][column];
+      panel(x + 20, y - 38, 440, 76, accent);
+      panel(x + 44, y - 31, 64, 62, '#c6b28a');
+      ctx.textAlign = 'right'; ctx.font = '700 15px Oxanium'; ctx.fillStyle = '#f2c65d';
+      ctx.fillText(String(i + 1).padStart(2, '0'), x + 449, y - 25);
+    }
+    panel(560, 1204, 800, 50, '#d6ac51');
+    ctx.textAlign = 'center'; ctx.font = '700 28px Oxanium'; ctx.fillStyle = '#f2ce76';
+    ctx.fillText('32 QUALIFIZIERTE TEAMS', 960, 1229);
+  } else {
+    for (let i = 0; i < 16; i++) {
+      const x = Math.floor(i / 8) * 960, y = 480 + (i % 8) * 90;
+      panel(x + 40, y - 38, 72, 76, '#ff334d');
+      panel(x + 120, y - 38, 292, 76, '#ff334d');
+      panel(x + 428, y - 38, 104, 76, '#c5c6cf');
+      panel(x + 548, y - 38, 292, 76, '#4489ff');
+      panel(x + 848, y - 38, 72, 76, '#4489ff');
     }
   }
-  ctx.textAlign = 'center'; ctx.font = '600 23px Open Sans'; ctx.fillStyle = '#a9acb8';
-  ctx.fillText('Wenn andere schlafen, spielen wir um Titel.', width / 2, height - 33);
+  ctx.restore();
 }
 
 async function renderKoImage({ phase, qualifiedTeams = [], matches = [], eventId = 'event', version = Date.now(), variant = null }) {
   const { key, layout, layouts } = getKoLayout({ phase, qualifiedTeamCount: qualifiedTeams.length, eventId, variant });
-  const template = layout.generated ? null : await loadTemplate(layout.template);
-  const width = template ? template.naturalWidth || template.width : layout.reference.width;
-  const height = template ? template.naturalHeight || template.height : layout.reference.height;
+  const template = await loadTemplate(layout.template);
+  const width = template.naturalWidth || template.width;
+  const height = template.naturalHeight || template.height;
   const scaleX = width / layout.reference.width;
   const scaleY = height / layout.reference.height;
   const canvas = getCanvasApi().createCanvas(width, height);
   const ctx = canvas.getContext('2d');
-  if (template) ctx.drawImage(template, 0, 0, width, height);
-  else drawLargeNightCupBackground(ctx, layout);
+  ctx.drawImage(template, 0, 0, width, height);
+  if (layout.overlayFrames) drawLargeNightCupFrames(ctx, layout, scaleX, scaleY);
   ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
   ctx.shadowBlur = 4 * scaleY;
 
@@ -207,7 +231,7 @@ async function renderKoImage({ phase, qualifiedTeams = [], matches = [], eventId
         drawScore(ctx, score.away, slot.score.away, scaleX, scaleY, layouts);
       } else if (score) {
         drawScore(ctx, `${score.home}:${score.away}`, slot.score, scaleX, scaleY, layouts);
-      } else if (layout.generated) {
+      } else if (layout.overlayFrames) {
         drawScore(ctx, 'VS', slot.score, scaleX, scaleY, layouts);
       }
     }

@@ -7,16 +7,16 @@ const participant = (logoX, nameX, y, width = 300, align = 'left') => ({
 });
 module.exports = {
   qualification_32: {
-    generated: true, template: null, reference, kind: 'qualification',
+    overlayFrames: true, template: 'assets/ko-phase/ko-phase-32-fc27.jpeg', reference, kind: 'qualification',
     slots: Array.from({ length: 32 }, (_, i) => {
       const x = Math.floor(i / 8) * 480;
-      return participant(x + 76, x + 120, 252 + (i % 8) * 126);
+      return participant(x + 76, x + 120, 480 + (i % 8) * 90);
     }),
   },
   round_of_32: {
-    generated: true, template: null, reference, kind: 'round',
+    overlayFrames: true, template: 'assets/ko-phase/sechzehntelfinale-fc27.jpeg', reference, kind: 'round',
     matches: Array.from({ length: 16 }, (_, i) => {
-      const x = Math.floor(i / 8) * 960, y = 252 + (i % 8) * 126;
+      const x = Math.floor(i / 8) * 960, y = 480 + (i % 8) * 90;
       return {
         home: participant(x + 76, x + 264, y, 270, 'center'),
         away: participant(x + 884, x + 696, y, 270, 'center'),

@@ -376,16 +376,11 @@ async function renderThemedProgression({ firstRoundKey, rounds, version = Date.n
   const canvas = getCanvasApi().createCanvas(width, height);
   const ctx = canvas.getContext('2d');
   if (nightCup) {
-    ctx.fillStyle = '#11131a'; ctx.fillRect(0, 0, width, height);
-    ctx.fillStyle = RED; ctx.fillRect(0, 0, width, 10);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '700 64px Oxanium'; ctx.fillStyle = '#ffffff';
-    ctx.fillText('LOCO NIGHT CUP', width / 2, 88);
-    ctx.font = '700 34px Open Sans'; ctx.fillStyle = RED;
-    ctx.fillText('ROAD TO GLORY · 32 TEAMS', width / 2, 162);
+    ctx.drawImage(await loadTemplate('assets/ko-phase/ko-verlauf-32-fc27.jpeg'), 0, 0, width, height);
     if (serialNumber !== null) {
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.font = '700 28px Oxanium'; ctx.fillStyle = GOLD;
-      ctx.fillText(`#${serialNumber}`, width - 95, 88);
+      ctx.fillText(`#${serialNumber}`, width - 95, height - 60);
     }
   } else ctx.drawImage(await loadTemplate(gta ? 'assets/loco-gta-vi-cup/road-to-glory.jpeg' : CHRISTMAS_TEMPLATE), 0, 0, width, height);
   const stages = CHRISTMAS_ROUNDS.slice(-columns.length);

@@ -100,11 +100,11 @@ test('standard Loco graphics render all 32 qualifiers and 16 first-round matches
   const event = completedEvent(64); const qualified = qualifyTeams(event).qualifiedTeams;
   const bracket = buildKnockoutRounds({ eventKey: 'monday', qualifiedTeams: qualified });
   const layout = getKoLayout({ phase: 'round_of_32', eventId: 'monday_2026-12-28', variant: 'fc27' });
-  assert.equal(layout.layout.matches.length, 16); assert.equal(layout.layout.generated, true);
+  assert.equal(layout.layout.matches.length, 16); assert.equal(layout.layout.overlayFrames, true);
   assert.equal(getKoLayout({ phase: 'qualification_overview', qualifiedTeamCount: 32, eventId: 'monday_2026-12-28', variant: 'fc27' }).layout.slots.length, 32);
   for (const phase of ['qualification_overview','round_of_32']) {
     const image = await renderKoImage({ phase, qualifiedTeams: qualified, matches: bracket.rounds.round_of_32.matches, eventId: 'monday_2026-12-28', variant: 'fc27' });
-    assert.equal(image.width, 1920); assert.equal(image.height, 1280);
+    assert.equal(image.width, 1536); assert.equal(image.height, 1024);
     assert.equal(image.buffer.subarray(1,4).toString(), 'PNG');
     if (process.env.NIGHT_CUP_TEST_PREVIEW_DIR) {
       fs.mkdirSync(process.env.NIGHT_CUP_TEST_PREVIEW_DIR, { recursive: true });
