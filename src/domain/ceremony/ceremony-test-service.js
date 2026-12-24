@@ -26,6 +26,7 @@ const {
   renderKoProgression4,
   renderKoProgression8,
   renderKoProgression16,
+  renderKoProgression32,
 } = require('../../../utils/ko-progression-renderer');
 const { HALLOWEEN_EVENT_KEY, SEASONAL_CUP } = require('../events/bomber-x-loco-config');
 const { getGraphicsVariant } = require('../graphics/graphics-profile');
@@ -446,6 +447,7 @@ function getStoredChampionPromotion(event, teams) {
 
 function getKoProgressionRenderer(firstRoundKey) {
   return {
+    round_of_32: renderKoProgression32,
     round_of_16: renderKoProgression16,
     quarter_final: renderKoProgression8,
     semi_final: renderKoProgression4,

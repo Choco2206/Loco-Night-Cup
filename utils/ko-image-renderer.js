@@ -3,6 +3,7 @@
 const path = require('path');
 const LAYOUTS = require('../config/ko-image-layouts');
 const CHRISTMAS_LAYOUTS = require('../config/bomber-x-loco-christmas-ko-image-layouts');
+const LARGE_NIGHT_CUP_LAYOUTS = require('../config/night-cup-large-ko-layouts');
 const FC27_LAYOUTS = require('../config/ko-image-layouts-fc27');
 const BOMBER_X_LOCO_LAYOUTS = require('../config/bomber-x-loco-ko-image-layouts');
 const BOMBER_X_LOCO_HALLOWEEN_LAYOUTS = require('../config/bomber-x-loco-halloween-ko-image-layouts');
@@ -51,7 +52,7 @@ function getKoTemplate({ phase, qualifiedTeamCount, eventId = null }) {
   const bomberXLoco = isBomberXLocoRender(eventId);
   const locoZwergenCup = isLocoZwergenCupRender(eventId);
   if (phase === 'qualification_overview') {
-    if (![4, 8, 16].includes(Number(qualifiedTeamCount))
+    if (![4, 8, 16, 32].includes(Number(qualifiedTeamCount))
       && !(isChristmasCycle(eventId) && Number(qualifiedTeamCount) === 32)) throw new Error(`Keine K.O.-Uebersicht fuer ${qualifiedTeamCount} Teams.`);
     return `qualification_${Number(qualifiedTeamCount)}`;
   }
@@ -61,7 +62,7 @@ function getKoTemplate({ phase, qualifiedTeamCount, eventId = null }) {
   }
 
   if (![
-    'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final',
+    'round_of_32', 'round_of_16', 'quarter_final', 'semi_final', 'third_place', 'final',
   ].includes(phase)) {
     throw new Error(`Unbekannte K.O.-Bildphase: ${phase}`);
   }
@@ -77,6 +78,7 @@ function getKoLayout(options) {
   else if (options.variant === 'fc27' && FC27_LAYOUTS[key]) layouts = FC27_LAYOUTS;
   else if (isBomberXLocoRender(options.eventId) && BOMBER_X_LOCO_LAYOUTS[key]) layouts = BOMBER_X_LOCO_LAYOUTS;
   else if (isLocoZwergenCupRender(options.eventId) && LOCO_ZWERGEN_CUP_LAYOUTS[key]) layouts = LOCO_ZWERGEN_CUP_LAYOUTS;
+  if (!layouts[key] && LARGE_NIGHT_CUP_LAYOUTS[key]) layouts = LARGE_NIGHT_CUP_LAYOUTS;
   const layout = layouts[key];
   if (!layout) throw new Error(`K.O.-Layout fehlt: ${key}`);
   return { key, layout, layouts };
@@ -150,16 +152,41 @@ function drawScore(ctx, value, box, scaleX, scaleY, layouts) {
   });
 }
 
+function drawLargeNightCupBackground(ctx, layout) {
+  const { width, height } = layout.reference;
+  ctx.fillStyle = '#11131a'; ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = '#d42132'; ctx.fillRect(0, 0, width, 10);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = '700 58px Oxanium'; ctx.fillStyle = '#ffffff';
+  ctx.fillText('LOCO NIGHT CUP', width / 2, 78);
+  ctx.font = '700 30px Open Sans'; ctx.fillStyle = '#f44b59';
+  ctx.fillText(layout.kind === 'qualification' ? '32 TEAMS · BEREIT FÜR DIE K.O.-PHASE' : 'SECHZEHNTELFINALE', width / 2, 146);
+  const count = layout.kind === 'qualification' ? 32 : 16;
+  const columnWidth = layout.kind === 'qualification' ? 480 : 960;
+  for (let i = 0; i < count; i++) {
+    const x = Math.floor(i / 8) * columnWidth + 20, y = 252 + (i % 8) * 126;
+    ctx.fillStyle = '#20232d'; ctx.fillRect(x, y - 45, columnWidth - 40, 90);
+    ctx.fillStyle = '#d42132'; ctx.fillRect(x, y - 45, 4, 90);
+    if (layout.kind === 'round') {
+      ctx.textAlign = 'left'; ctx.font = '700 15px Open Sans'; ctx.fillStyle = '#f44b59';
+      ctx.fillText(`M${i + 1}`, x + 10, y - 35);
+    }
+  }
+  ctx.textAlign = 'center'; ctx.font = '600 23px Open Sans'; ctx.fillStyle = '#a9acb8';
+  ctx.fillText('Wenn andere schlafen, spielen wir um Titel.', width / 2, height - 33);
+}
+
 async function renderKoImage({ phase, qualifiedTeams = [], matches = [], eventId = 'event', version = Date.now(), variant = null }) {
   const { key, layout, layouts } = getKoLayout({ phase, qualifiedTeamCount: qualifiedTeams.length, eventId, variant });
-  const template = await loadTemplate(layout.template);
-  const width = template.naturalWidth || template.width;
-  const height = template.naturalHeight || template.height;
+  const template = layout.generated ? null : await loadTemplate(layout.template);
+  const width = template ? template.naturalWidth || template.width : layout.reference.width;
+  const height = template ? template.naturalHeight || template.height : layout.reference.height;
   const scaleX = width / layout.reference.width;
   const scaleY = height / layout.reference.height;
   const canvas = getCanvasApi().createCanvas(width, height);
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(template, 0, 0, width, height);
+  if (template) ctx.drawImage(template, 0, 0, width, height);
+  else drawLargeNightCupBackground(ctx, layout);
   ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
   ctx.shadowBlur = 4 * scaleY;
 
@@ -180,6 +207,8 @@ async function renderKoImage({ phase, qualifiedTeams = [], matches = [], eventId
         drawScore(ctx, score.away, slot.score.away, scaleX, scaleY, layouts);
       } else if (score) {
         drawScore(ctx, `${score.home}:${score.away}`, slot.score, scaleX, scaleY, layouts);
+      } else if (layout.generated) {
+        drawScore(ctx, 'VS', slot.score, scaleX, scaleY, layouts);
       }
     }
   }

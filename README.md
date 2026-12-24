@@ -80,3 +80,23 @@ Die automatische Zeitwertung greift nach 30 Minuten ab Freigabe. Bereits laufend
 EA-Berichte werden anhand beider Club-IDs und des Begegnungszeitraums zugeordnet. Bei nur einer Club-Verknüpfung muss zusätzlich der Gegnername exakt zugeordnet werden können. Mehrdeutige Berichte, DNF und K.O.-Unentschieden werden zur manuellen Meldung verwiesen. Ein leerer Abruf erzeugt kein Ergebnis. Pro Club liefert EA nur die letzten zehn Freundschaftsspiele. Für bestätigte EA-Ergebnisse bleiben Match-ID und ursprünglicher EA-Zeitpunkt für die TOTT-Erfassung fest; fremde Spielberichte dürfen nicht als Ersatz verwendet werden. Die bestehende Punkte-, Ranking- und Hall-of-Fame-Verarbeitung bleibt am bestätigten Ergebnis angeschlossen.
 
 Prüfungen: `npm run test:results`, `npm run test:ea`, `PYTHONPATH=. python3 test/ea_python_transport_test.py`, `npm run lint`.
+
+
+### Regulärer Night Cup bis 64 Teams
+
+Normale Night Cups unterstützen 8 bis 64 Teams in vollständigen Vierergruppen. Im Check-in öffnen sich bei 30 Zusagen 36 Anzeigeplätze, bei 34 dann 40 und anschließend bei 38/42/46/50/54/58 Zusagen jeweils 44/48/52/56/60/64 Plätze. Der tatsächliche Teilnehmerkreis wird weiterhin erst beim Format-Lock auf das größte vollständig besetzte Format abgerundet. Beispiel: 34 Zusagen öffnen 40 sichtbare Anmeldeplätze, ergeben bei unverändertem Stand aber einen 32er-Cup plus zwei Wartelistenteams. Es werden keine zusätzlichen Freilose erzeugt. Nach dem Lock ändern spätere Anmeldungen weder Größe noch Teilnehmerkreis.
+
+| Format | Gruppen | Qualifikation für 32 KO-Plätze |
+| --- | --- | --- |
+| 36 | 9 | Top 3 jeder Gruppe + fünf beste Vierte |
+| 40 | 10 | Top 3 jeder Gruppe + zwei beste Vierte |
+| 44 | 11 | Top 2 + zehn beste Dritte |
+| 48 | 12 | Top 2 + acht beste Dritte |
+| 52 | 13 | Top 2 + sechs beste Dritte |
+| 56 | 14 | Top 2 + vier beste Dritte |
+| 60 | 15 | Top 2 + zwei beste Dritte |
+| 64 | 16 | Top 2 |
+
+Der 32er-Cup behält 16 Qualifizierte. Ab einem tatsächlich gelockten 36er-Format beginnt die KO-Phase im Sechzehntelfinale. Gruppenrollen, Gruppenkanäle und Live-Spielplan unterstützen A bis P. Die normale Loco-KO-Grafik hat zusätzliche Ansichten für 32 Qualifizierte und 16 Erstrundenpartien. Die Hall of Fame erhält auch für diesen KO-Baum einen vollständigen 32-Team-Road-to-Glory-Verlauf. Die Check-in-Liste wird bei Bedarf auf mehrere Embeds aufgeteilt; zusätzliche Wartelistenteams oberhalb der Anzeige werden begrenzt mit Restanzahl angezeigt. Sondercups behalten ihre eigenen Formate.
+
+Beim Start werden bestehende Formatlisten, Qualifikationsregeln und fehlende Gruppen-IDs auf den neuen Stand migriert. Bereits gelockte Teilnehmerfelder werden dadurch nicht neu ausgelost. Prüfung: `npm run test:formats`. Der bestehende Test `live-schedule-cleanup.test.js` scheitert unabhängig von dieser Änderung bereits auf der vorherigen Produktionsrevision an seiner Quelltext-Assertion zum Event-Cleanup; die Cleanup-Implementierung wurde hier nicht geändert.

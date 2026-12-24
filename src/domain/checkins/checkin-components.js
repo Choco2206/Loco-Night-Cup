@@ -1,6 +1,8 @@
 'use strict';
 
 const { isGtaCup } = require('../events/loco-gta-cup-config');
+const { nightCupDisplaySlots } = require('./night-cup-capacity');
+const { isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 
 const fs = require('fs');
 const path = require('path');
@@ -124,16 +126,21 @@ function getNextFormatInfo(participantSlots, settings, event) {
 }
 
 function formatCheckinSummary(event, settings, slotState) {
-  const { currentSize, nextSize, missingForNext } = getNextFormatInfo(slotState.participantSlotCount, settings, event);
+  const locked = Boolean(event.format?.lockedAt);
+  const { currentSize, nextSize, missingForNext } = locked
+    ? { currentSize: Number(event.format.size), nextSize: null, missingForNext: 0 }
+    : getNextFormatInfo(slotState.participantSlotCount, settings, event);
   return [
     `Aktueller Stand: ${slotState.participantSlotCount} Teams`,
+    !isGtaCup(event) && !isBomberXLocoEvent(event) && !isLocoZwergenCupEvent(event)
+      ? `Geöffnete Anmeldeplätze: ${slotState.displaySlotCount} · Maximum 64` : null,
     `Aktuell gültig: ${currentSize ? `${currentSize}er Cup` : 'noch kein gültiger Cup'}`,
-    `Nächster Schritt: ${nextSize ? `${nextSize}er Cup` : 'maximal erreicht'}`,
+    `Nächster Schritt: ${locked ? 'Format ist festgelegt' : nextSize ? `${nextSize}er Cup` : 'maximal erreicht'}`,
     nextSize
       ? `Es fehlen noch ${missingForNext} Team${missingForNext === 1 ? '' : 's'} für den ${nextSize}er Cup`
       : 'Es fehlen noch 0 Teams',
     `Warteliste aktuell: ${slotState.waitlistLabels.length} Teams`,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
 }
 
 function getActiveTeamIds(event) {
@@ -150,7 +157,10 @@ function getWaitlistTeamIds(event) {
 
 function buildSlotState(event, settings) {
   const playableSlotCount = getPlayableSlotCount(event, settings);
-  const displaySlotCount = Math.max(MAX_DISPLAY_SLOTS, ...getAllowedSizes(settings, event));
+  const regularNightCup = !isGtaCup(event) && !isBomberXLocoEvent(event) && !isLocoZwergenCupEvent(event);
+  const displaySlotCount = regularNightCup
+    ? nightCupDisplaySlots(getParticipantSlotCount(event), event.format?.lockedAt ? event.format.size : null)
+    : Math.max(MAX_DISPLAY_SLOTS, ...getAllowedSizes(settings, event));
   const activeTeamIds = getActiveTeamIds(event);
   const waitlistTeamIds = getWaitlistTeamIds(event);
   const byeCount = getManualByeCount(event);
@@ -253,7 +263,12 @@ function buildCheckinEmbed(eventKey, event, settings) {
   slotState.milestones = getAllowedSizes(settings, event);
   const rulesLine = settings.channels?.rulesChannelId ? `📜 Regeln: <#${settings.channels.rulesChannelId}>` : null;
   const nightHint = isGtaCup(event) && profile.startIsNextDay ? '🌙 Nacht von Samstag auf Sonntag' : profile.startIsNextDay ? `🌙 Nacht von ${label} auf ${nextDayLabel(eventKey)}` : null;
-  const waitlistSection = isGtaCup(event) ? null : formatWaitlistSection(slotState);
+  const regularNightCup = !isGtaCup(event) && !isBomberXLocoEvent(event) && !isLocoZwergenCupEvent(event);
+  const overflow = regularNightCup ? slotState.participantLabels.slice(slotState.displaySlotCount) : [];
+  const waitlistSection = isGtaCup(event) ? null : regularNightCup
+    ? overflow.length ? ['⚠️ Weitere Warteliste:', ...overflow.slice(0, 10).map((name, i) => `${i + 1}. ${name.slice(0, 40)}`),
+      overflow.length > 10 ? `… und ${overflow.length - 10} weitere Teams` : null].filter(Boolean).join('\n') : null
+    : formatWaitlistSection(slotState);
   const title = isLocoZwergenCupEvent(event)
     ? '🍄 Loco Zwergen Cup'
     : isGtaCup(event) ? `🌴 ${label}` : `🌕 Loco NightCup ${label}`;
@@ -287,11 +302,8 @@ function buildCheckinEmbed(eventKey, event, settings) {
       : `Nach dem offiziellen Anmeldeschluss um ${formatTime(deadlineAt)} Uhr führt eine Abmeldung automatisch zu einer 7-Tage-Sperre.`,
   ].filter(line => line !== null && line !== undefined).join('\n');
 
-  return new EmbedBuilder()
-    .setTitle(title)
-    .setColor(0xff0000)
-    .setDescription(description)
-    .setTimestamp(now);
+  // Split long descriptions in buildCheckinMessagePayload before serialization.
+  return new EmbedBuilder({ title, color: 0xff0000, description, timestamp: now.toISOString() });
 }
 
 function nextDayLabel(eventKey) {
@@ -320,7 +332,20 @@ function buildCheckinButtons(eventKey, event, settings) {
 function buildCheckinMessagePayload(eventKey, event, settings) {
   const bannerAttachment = getBannerAttachment(settings, event);
   const bannerEmbed = buildBannerEmbed(bannerAttachment);
-  const embeds = [bannerEmbed, buildCheckinEmbed(eventKey, event, settings)].filter(Boolean);
+  const checkinEmbed = buildCheckinEmbed(eventKey, event, settings);
+  const embeds = [bannerEmbed, checkinEmbed].filter(Boolean);
+  const description = checkinEmbed.data.description || '';
+  if (description.length > 3800) {
+    const chunks = [];
+    let chunk = '';
+    for (const line of description.split('\n')) {
+      if (chunk.length + line.length + 1 > 3500) { chunks.push(chunk); chunk = ''; }
+      chunk += (chunk ? '\n' : '') + line;
+    }
+    if (chunk) chunks.push(chunk);
+    checkinEmbed.setDescription(chunks.shift());
+    for (const part of chunks) embeds.push(new EmbedBuilder().setTitle('Check-in · weitere Plätze').setColor(0xff0000).setDescription(part));
+  }
 
   if (isGtaCup(event)) {
     const { participantLabels, displaySlotCount, playableSlotCount } = buildSlotState(event, settings);

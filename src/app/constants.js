@@ -30,8 +30,8 @@ const EVENT_LABELS = {
   [GTA_CUP_KEY]: 'Loco GTA VI Cup',
 };
 
-const GROUP_KEYS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'];
-const TOURNAMENT_FORMAT_SIZES = [8, 12, 16, 20, 24, 28, 32];
+const GROUP_KEYS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P'];
+const TOURNAMENT_FORMAT_SIZES = [8, 12, 16, 20, 24, 28, 32, 36, 40, 44, 48, 52, 56, 60, 64];
 
 const LEAGUE_PHASE_FORMATS = {
   14: { size: 14, matchdays: 4, matchesPerDay: 7, totalMatches: 28, qualifiedCount: 8 },
@@ -55,6 +55,14 @@ const TOURNAMENT_FORMATS = {
   24: { groupCount: 6, qualifiedCount: 16, bestThirds: 4, firstRoundKey: 'round_of_16', rule: 'top2_plus_4_best_thirds' },
   28: { groupCount: 7, qualifiedCount: 16, bestThirds: 2, firstRoundKey: 'round_of_16', rule: 'top2_plus_2_best_thirds' },
   32: { groupCount: 8, qualifiedCount: 16, bestThirds: 0, firstRoundKey: 'round_of_16', rule: 'top2' },
+  36: { groupCount: 9, qualifiedCount: 32, bestThirds: 9, bestFourths: 5, firstRoundKey: 'round_of_32', rule: 'top2_plus_9_best_thirds_plus_5_best_fourths' },
+  40: { groupCount: 10, qualifiedCount: 32, bestThirds: 10, bestFourths: 2, firstRoundKey: 'round_of_32', rule: 'top2_plus_10_best_thirds_plus_2_best_fourths' },
+  44: { groupCount: 11, qualifiedCount: 32, bestThirds: 10, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2_plus_10_best_thirds' },
+  48: { groupCount: 12, qualifiedCount: 32, bestThirds: 8, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2_plus_8_best_thirds' },
+  52: { groupCount: 13, qualifiedCount: 32, bestThirds: 6, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2_plus_6_best_thirds' },
+  56: { groupCount: 14, qualifiedCount: 32, bestThirds: 4, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2_plus_4_best_thirds' },
+  60: { groupCount: 15, qualifiedCount: 32, bestThirds: 2, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2_plus_2_best_thirds' },
+  64: { groupCount: 16, qualifiedCount: 32, bestThirds: 0, bestFourths: 0, firstRoundKey: 'round_of_32', rule: 'top2' },
 };
 
 const KNOCKOUT_ROUNDS = [

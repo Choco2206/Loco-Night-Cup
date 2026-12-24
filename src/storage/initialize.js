@@ -5,6 +5,7 @@ const { GTA_CUP_KEY, GTA_CUP_CHANNEL } = require('../domain/events/loco-gta-cup-
 const fs = require('fs');
 const {
   EVENT_KEYS,
+  GROUP_KEYS,
   RULES_FORUM_CHANNEL_ID,
   EVENT_PROFILE_BY_KEY,
   KNOCKOUT_ROUNDS,
@@ -154,6 +155,21 @@ function migrateAllowedSizes(container) {
   return true;
 }
 
+function migrateGroupCapacitySettings(settings) {
+  let changed = false;
+  for (const [section, mapKey] of [['roles', 'groupRoleIds'], ['channels', 'groupChannelIds']]) {
+    settings[section] = settings[section] || {};
+    settings[section][mapKey] = settings[section][mapKey] || {};
+    for (const groupKey of GROUP_KEYS) {
+      if (settings[section][mapKey][groupKey] === undefined) {
+        settings[section][mapKey][groupKey] = null;
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 function migrateQualificationRules(settings) {
   if (!isPlainObject(settings?.tournament)) return false;
 
@@ -274,6 +290,7 @@ function ensureKnockoutRounds(rounds) {
 function seedSettingsFile() {
   const seed = readSettingsSeed();
   migrateTournamentFormatSettings(seed);
+  migrateGroupCapacitySettings(seed);
   ensureChampionRoleIds(seed);
 
   if (!fs.existsSync(FILES.settings)) {
@@ -287,6 +304,7 @@ function seedSettingsFile() {
   changed = repairCheckinChannelIdsFromSeed(settings, seed) || changed;
   changed = migrateUnifiedNightScheduleSettings(settings) || changed;
   changed = migrateTournamentFormatSettings(settings) || changed;
+  changed = migrateGroupCapacitySettings(settings) || changed;
   changed = migrateLeaguePhaseRoleId(settings) || changed;
   changed = ensureChampionRoleIds(settings) || changed;
   if (changed) writeJsonAtomic(FILES.settings, settings);
@@ -741,6 +759,7 @@ function initializeStorage() {
 module.exports = {
   initializeStorage,
   mergeMissingSettings,
+  migrateGroupCapacitySettings,
   migrateEventFormat,
   migrateLeaguePhaseRoleId,
   migrateUnifiedNightScheduleSettings,

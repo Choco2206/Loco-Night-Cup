@@ -367,7 +367,7 @@ async function drawGtaResultRow(ctx, participant, score, x, y, width, color) {
   if (score !== undefined) drawLabel(ctx, String(score), x + width - 28, y, 44);
 }
 
-async function renderThemedProgression({ firstRoundKey, rounds, version = Date.now() }, gta) {
+async function renderThemedProgression({ firstRoundKey, rounds, version = Date.now(), nightCup = false, serialNumber = null }, gta) {
   const layout = gta ? gtaProgressionLayout(firstRoundKey) : CHRISTMAS_PROGRESSION_LAYOUTS[firstRoundKey];
   if (!layout) return null;
   const { columns, cardWidth, firstCenters } = layout;
@@ -375,7 +375,19 @@ async function renderThemedProgression({ firstRoundKey, rounds, version = Date.n
   const height = 1536;
   const canvas = getCanvasApi().createCanvas(width, height);
   const ctx = canvas.getContext('2d');
-  ctx.drawImage(await loadTemplate(gta ? 'assets/loco-gta-vi-cup/road-to-glory.jpeg' : CHRISTMAS_TEMPLATE), 0, 0, width, height);
+  if (nightCup) {
+    ctx.fillStyle = '#11131a'; ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = RED; ctx.fillRect(0, 0, width, 10);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '700 64px Oxanium'; ctx.fillStyle = '#ffffff';
+    ctx.fillText('LOCO NIGHT CUP', width / 2, 88);
+    ctx.font = '700 34px Open Sans'; ctx.fillStyle = RED;
+    ctx.fillText('ROAD TO GLORY · 32 TEAMS', width / 2, 162);
+    if (serialNumber !== null) {
+      ctx.font = '700 28px Oxanium'; ctx.fillStyle = GOLD;
+      ctx.fillText(`#${serialNumber}`, width - 95, 88);
+    }
+  } else ctx.drawImage(await loadTemplate(gta ? 'assets/loco-gta-vi-cup/road-to-glory.jpeg' : CHRISTMAS_TEMPLATE), 0, 0, width, height);
   const stages = CHRISTMAS_ROUNDS.slice(-columns.length);
   const cardHeight = 57;
   let centers = firstCenters;
@@ -438,7 +450,11 @@ async function renderThemedProgression({ firstRoundKey, rounds, version = Date.n
     x: columns.at(-1), y: 950,
     width: cardWidth, label: 'SPIEL UM PLATZ 3', color: '#cd8757',
   });
-  return { buffer: canvas.toBuffer('image/png'), fileName: `${gta ? 'gta-vi' : 'christmas'}-road-to-glory-${firstCenters.length * 2}-${version}.png`, width, height };
+  return { buffer: canvas.toBuffer('image/png'), fileName: `${nightCup ? 'nightcup' : gta ? 'gta-vi' : 'christmas'}-road-to-glory-${firstCenters.length * 2}-${version}.png`, width, height };
+}
+
+function renderKoProgression32(options) {
+  return renderThemedProgression({ ...options, firstRoundKey: 'round_of_32', nightCup: true }, false);
 }
 
 function renderChristmasProgression(options) {
@@ -459,6 +475,7 @@ module.exports = {
   renderKoProgression4,
   renderKoProgression8,
   renderKoProgression16,
+  renderKoProgression32,
   winnerParticipant,
   winnerSide,
 };

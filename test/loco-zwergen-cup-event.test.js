@@ -43,9 +43,9 @@ test('schedule selects Zwergen, Bomber and normal cups independently', () => {
   assert.equal(getPlannedSchedule('saturday', event, settings, new Date('2026-09-26T10:00:00Z')).eventMode, 'night_cup');
 });
 
-test('Zwergen Cup alone supports 36, 40, 44 and 48 teams', () => {
+test('Zwergen Cup retains its own 36, 40, 44 and 48 formats', () => {
   assert.deepEqual(LOCO_ZWERGEN_CUP_FORMAT_SIZES.slice(-4), [36, 40, 44, 48]);
-  assert.deepEqual(GROUP_KEYS.slice(-4), ['I', 'J', 'K', 'L']);
+  assert.deepEqual(GROUP_KEYS.slice(8, 12), ['I', 'J', 'K', 'L']);
 
   const expected = {
     36: { groups: 9, thirds: 9, fourths: 5 },
@@ -69,7 +69,7 @@ test('expanded sizes stay isolated to their intended events', () => {
   const normalSizes = getAllowedSizes(settings, { meta: { eventMode: 'night_cup' } });
   const zwergenSizes = getAllowedSizes(settings, { meta: { eventMode: 'loco_zwergen_cup' } });
   const bomberSizes = getAllowedSizes(settings, { meta: { eventMode: 'bomber_x_loco' } });
-  assert.equal(Math.max(...normalSizes), 32);
+  assert.equal(Math.max(...normalSizes), 64);
   assert.equal(Math.max(...zwergenSizes), 48);
   assert.deepEqual(bomberSizes, [6, 12, 18, 24, 30, 36, 42, 48, 54, 60]);
 });
@@ -111,7 +111,7 @@ test('48 team Zwergen field creates twelve complete groups A to L', () => {
     settings: { roles: { groupRoleIds: {} }, channels: { groupChannelIds: {} } },
     createdAt: '2026-09-12T22:00:00.000Z',
   });
-  assert.deepEqual(Object.keys(groups), GROUP_KEYS);
+  assert.deepEqual(Object.keys(groups), GROUP_KEYS.slice(0, 12));
   for (const group of Object.values(groups)) {
     assert.equal(group.slots.length, 4);
     assert.equal(group.matchdays.flatMap(day => day.matches).length, 6);
