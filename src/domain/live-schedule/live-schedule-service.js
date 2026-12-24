@@ -13,6 +13,7 @@ const { findTeamById } = require('../teams/team-service');
 const { getQualificationText, getBomberXLocoQualificationText } = require('../groups/group-embeds');
 const { isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 const { renderLeagueSchedule, renderLeagueTable } = require('../../../utils/league-phase-renderer');
+const { buildGroupDashboardPayload, supportsGroupDashboard } = require('../groups/group-dashboard');
 const { parseDateTime } = require('../checkins/checkin-schedule');
 
 const { GROUP_KEYS } = require('../../app/constants');
@@ -183,6 +184,7 @@ async function performLiveScheduleRefresh(client, eventKey, event = null) {
   const latestState = latestMessages.liveSchedule || {};
   const header = await upsertMessage(channel, latestState.headerMessageId, headerPayload(currentEvent, phase));
   const groupMessageIds = { ...(latestState.groupMessageIds || {}) };
+  const groupImageKeys = { ...(latestState.groupImageKeys || {}) };
   const knockoutMessageIds = { ...(latestState.knockoutMessageIds || {}) };
 
   updateJson(FILES.messages, createMessagesDefault(), current => {
@@ -194,6 +196,7 @@ async function performLiveScheduleRefresh(client, eventKey, event = null) {
       phase,
       headerMessageId: header.id,
       groupMessageIds,
+      groupImageKeys,
       knockoutMessageIds,
       cleanupStatus: 'active',
       publicRebuildKey: rebuildKey,
@@ -202,28 +205,44 @@ async function performLiveScheduleRefresh(client, eventKey, event = null) {
     return current;
   });
 
-  if (phase === 'groups') {
+  if (phase === 'groups' || (phase === 'knockout' && activeGroups(currentEvent).some(group => supportsGroupDashboard(currentEvent, group) && groupMessageIds[group.groupKey]))) {
     // Recover posts sent before their ID could be saved, and remove stale duplicates.
     const recent = await channel.messages.fetch({ limit: 100 }).catch(() => null);
     for (const group of activeGroups(currentEvent)) {
+      if (phase !== 'groups' && (!supportsGroupDashboard(currentEvent, group) || !groupMessageIds[group.groupKey])) continue;
       const embed = buildGroupEmbed(currentEvent, group);
       const candidates = recent?.filter(message => message.author?.id === client.user.id
         && message.embeds?.[0]?.title === embed.data.title
         && message.embeds?.[0]?.footer?.text === embed.data.footer.text) || null;
       const known = await fetchMessage(channel, groupMessageIds[group.groupKey]);
       const existing = known || candidates?.first() || null;
-      const payload = { embeds: [embed], allowedMentions: { parse: [] } };
-      const message = existing ? await existing.edit(payload) : await channel.send(payload);
+      let payload = { embeds: [embed], attachments: [], allowedMentions: { parse: [] } };
+      let imageKey = null;
+      let unchanged = false;
+      if (supportsGroupDashboard(currentEvent, group)) {
+        try {
+          const dashboard = await buildGroupDashboardPayload(currentEvent, group);
+          if (dashboard) {
+            imageKey = dashboard.dashboardKey || null;
+            unchanged = Boolean(existing && imageKey && groupImageKeys[group.groupKey] === imageKey);
+            embed.setDescription(null).setImage(`attachment://${dashboard.files[0].name}`);
+            payload = { ...dashboard, embeds: [embed] };
+          }
+        } catch (error) { console.warn(`[live-schedule] Gruppe ${group.groupKey}: Grafik fehlgeschlagen, Textansicht bleibt aktiv: ${error.message}`); }
+      }
+      const message = unchanged ? existing : existing ? await existing.edit(payload) : await channel.send(payload);
       groupMessageIds[group.groupKey] = message.id;
+      if (imageKey) groupImageKeys[group.groupKey] = imageKey;
       updateJson(FILES.messages, createMessagesDefault(), current => {
-        current.liveSchedule = { ...(current.liveSchedule || {}), groupMessageIds: { ...(current.liveSchedule?.groupMessageIds || {}), [group.groupKey]: message.id }, updatedAt: nowIso() };
+        current.liveSchedule = { ...(current.liveSchedule || {}), groupMessageIds: { ...(current.liveSchedule?.groupMessageIds || {}), [group.groupKey]: message.id }, groupImageKeys: { ...groupImageKeys }, updatedAt: nowIso() };
         return current;
       });
       for (const duplicate of candidates?.values() || []) {
         if (duplicate.id !== message.id) await duplicate.delete().catch(() => null);
       }
     }
-  } else if (phase === 'league') {
+  }
+  if (phase === 'league') {
     const table = await renderLeagueTable(currentEvent.leaguePhase);
     const schedule = await renderLeagueSchedule(currentEvent.leaguePhase);
     const tableMessage = await upsertMessage(channel, groupMessageIds.league_table, {
@@ -252,6 +271,7 @@ async function performLiveScheduleRefresh(client, eventKey, event = null) {
       phase,
       headerMessageId: header.id,
       groupMessageIds,
+      groupImageKeys,
       knockoutMessageIds,
       cleanupStatus: 'active',
       publicRebuildKey: rebuildKey,

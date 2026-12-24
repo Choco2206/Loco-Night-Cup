@@ -69,6 +69,7 @@ const ADMIN_CATEGORIES = {
       ['admin_power_ranking_test', 'Power Ranking testen', 'Wochenranking mit 20 Teams im Testkanal prüfen'],
       ['admin_power_ranking_champion_test', 'Champion der Woche testen', 'Power-Ranking-Champion-Grafik im Testkanal prüfen'],
       ['admin_ea_stats_test', 'EA-Statistik testen', 'EA-Verbindung und letzte Clubspiele prüfen'],
+      ['admin_group_dashboard_test', 'Gruppenzentrale testen', 'Tabelle und Begegnungen gemeinsam in sechs Zuständen prüfen'],
       ['admin_cup_statistics_test', 'Cup-Statistiken testen', 'Alle acht Statistikgrafiken mit Beispiel- oder Cup-Daten prüfen'],
       ['admin_tott_test', 'TOTT-Grafik testen', 'Team-of-the-Tournament-Grafik mit Zufallsdaten posten'],
       ['admin_tott_channel_test', 'TOTT-Kanal testen', 'Live-TOTT-Kanal finden und Testnachricht senden'],
@@ -135,7 +136,9 @@ function buildAdminPanelPayload(selectedCategory = null) {
       new ButtonBuilder().setCustomId('admin_gta_graphics_test')
         .setLabel('GTA VI Cup testen').setEmoji('🌴').setStyle(ButtonStyle.Success),
       new ButtonBuilder().setCustomId('admin_cup_statistics_test')
-        .setLabel('Cup-Statistiken testen').setEmoji('📊').setStyle(ButtonStyle.Primary)
+        .setLabel('Cup-Statistiken testen').setEmoji('📊').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('admin_group_dashboard_test')
+        .setLabel('Gruppenzentrale testen').setEmoji('🏟️').setStyle(ButtonStyle.Primary)
     ));
   }
   return { embeds: [embed], components };

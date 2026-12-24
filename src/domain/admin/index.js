@@ -1,6 +1,7 @@
 'use strict';
 
 const { handleCupStatisticsTestInteraction } = require('./cup-statistics-test');
+const { handleGroupDashboardTestInteraction } = require('./group-dashboard-test');
 const { ensureAdminPanel } = require('./admin-panel');
 const { handleAdminInteraction } = require('./admin-interactions');
 const { handleEaStatsTestInteraction } = require('./ea-stats-test');
@@ -44,6 +45,7 @@ async function init(client) {
 }
 
 async function handleInteraction(interaction, client) {
+  if (await handleGroupDashboardTestInteraction(interaction, client)) return true;
   if (await handleCupStatisticsTestInteraction(interaction, client)) return true;
   if (await handleTottChannelTestInteraction(interaction, client)) return true;
   if (await handleEaStatsTestInteraction(interaction, client)) return true;

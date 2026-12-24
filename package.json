@@ -11,7 +11,8 @@
     "test:ea": "node --test test/ea-club-search.test.js test/ea-club-selection-interactions.test.js test/ea-python-transport.test.js test/tott-ea-request-queue.test.js test/tott-capture-recovery.test.js test/tott-match-identification.test.js test/tott-tracker.test.js test/tott-post-grace.test.js",
     "test:results": "node --test test/ea-result-service.test.js test/ea-result-interactions.test.js test/result-auto-confirm.test.js",
     "test:formats": "node --test test/night-cup-64.test.js test/night-cup-checkin-capacity.test.js test/group-knockout-format.test.js test/loco-zwergen-cup-event.test.js test/loco-zwergen-cup-round-of-32-layout.test.js test/loco-gta-cup.test.js test/knockout-release.test.js test/messages-validation.test.js",
-    "test:statistics": "node --test test/cup-statistics.test.js test/cup-statistics-post.test.js test/cup-statistics-admin.test.js test/cup-statistics-renderer.test.js"
+    "test:statistics": "node --test test/cup-statistics.test.js test/cup-statistics-post.test.js test/cup-statistics-admin.test.js test/cup-statistics-renderer.test.js",
+    "test:dashboard": "node --test test/group-dashboard.test.js test/group-dashboard-posts.test.js test/group-dashboard-live-schedule.test.js test/group-dashboard-renderer.test.js test/group-dashboard-admin.test.js"
   },
   "engines": {
     "node": "20.x"

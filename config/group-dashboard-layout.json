@@ -1,0 +1,28 @@
+{
+  "enabled": true,
+  "template": "assets/groups/loco-group-dashboard.jpg",
+  "width": 1536,
+  "height": 1024,
+  "group": {"x": 762, "y": 104, "width": 455},
+  "date": {"x": 1364, "y": 46, "width": 215},
+  "progress": {"x": 1350, "y": 102, "width": 240},
+  "table": {
+    "left": 140, "right": 1397, "rowHeight": 55,
+    "rowCenters": [286, 342, 397, 452],
+    "rankX": 186, "logoX": 262, "nameX": 300, "nameWidth": 427,
+    "playedX": 780, "winsX": 862, "drawsX": 940, "lossesX": 1018,
+    "goalsX": 1125, "differenceX": 1243, "pointsX": 1340
+  },
+  "matchdays": [
+    {"logoX": 136, "nameX": 166, "nameWidth": 246, "scoreX": 465, "statusX": 308},
+    {"logoX": 596, "nameX": 626, "nameWidth": 246, "scoreX": 923, "statusX": 768},
+    {"logoX": 1055, "nameX": 1085, "nameWidth": 246, "scoreX": 1383, "statusX": 1227}
+  ],
+  "matches": [
+    {"homeY": 593, "awayY": 632, "scoreY": 612, "statusY": 662},
+    {"homeY": 715, "awayY": 754, "scoreY": 734, "statusY": 784}
+  ],
+  "qualification": {"x": 768, "y": 872, "width": 1290},
+  "legend": {"x": 768, "y": 916, "width": 1290},
+  "colors": {"direct": "#41e999", "wildcard": "#ffd36a", "outside": "#ff6678", "neutral": "#9aa9be"}
+}

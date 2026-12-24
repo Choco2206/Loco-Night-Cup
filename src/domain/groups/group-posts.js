@@ -23,6 +23,8 @@ const { generateLocoZwergenCupMatchesImage, generateLocoGtaCupMatchesImage } = r
 const { generateFc27LiveTableImage } = require('../../../utils/generateFc27LiveTableImage');
 const { generateFc27GroupScheduleImage } = require('../../../utils/generateFc27GroupScheduleImage');
 const { EVENT_KEYS } = require('../../app/constants');
+const { buildGroupDashboardPayload, supportsGroupDashboard } = require('./group-dashboard');
+const completedDashboardSignatures = new Map();
 const { readEventData } = require('../events/event-repository');
 const { isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
 const { isLocoZwergenCupEvent } = require('../events/loco-zwergen-cup-config');
@@ -171,6 +173,51 @@ async function buildScheduleImagePayload(group, { includeResultButtons = true } 
   };
 }
 
+async function retireSeparateTable(channel, oldId, keepId) {
+  if (!oldId || String(oldId) === String(keepId)) return null;
+  const message = await channel.messages.fetch(oldId).catch(error => {
+    if (error?.code === 10008) return null;
+    throw error;
+  });
+  if (!message) return null;
+  if (!message.author?.bot || (channel.client?.user?.id && message.author.id !== channel.client.user.id)) return oldId;
+  try { await message.delete(); return null; }
+  catch (error) { console.warn(`[group-dashboard] Alte Tabellen-Nachricht wird beim nächsten Update erneut bereinigt: ${error.message}`); return oldId; }
+}
+
+async function upsertCombinedGroupPosts(channel, group, refs, resultsChannel, teams) {
+  const event = readEventData(group.eventKey);
+  let payload;
+  try { payload = await buildGroupDashboardPayload(event, group); }
+  catch (error) {
+    console.warn(`[group-dashboard] Grafik nicht verfügbar, Textansicht bleibt nutzbar: ${error.message}`);
+    payload = { content: null, embeds: [buildLiveTableEmbed(group), buildScheduleEmbed(group)], attachments: [], allowedMentions: { parse: [] } };
+  }
+  if (!payload) throw new Error('Gruppenzentrale ist nicht aktiviert.');
+  const cycleKey = event.cycle?.cycleKey || event.cycle?.eventDate;
+  const assertCycle = () => { const latest = readEventData(group.eventKey); if ((latest.cycle?.cycleKey || latest.cycle?.eventDate) !== cycleKey) throw new Error('Der Cup wurde während der Grafikaktualisierung zurückgesetzt.'); };
+  assertCycle();
+  const sameChannel = resultsChannel && String(resultsChannel.id) === String(channel.id);
+  const ref = key => Object.prototype.hasOwnProperty.call(refs, key) ? refs[key] : group[key] || null;
+  const oldTableId = ref('tableMessageId');
+  const preferred = refs.scheduleMessageId || group.scheduleMessageId || oldTableId;
+  const main = await upsertMessage(channel, preferred, { ...payload, components: sameChannel ? [buildScheduleButtons(group)] : [] },
+    `${group.groupKey} Gruppenzentrale`, { sendIfMissing: !preferred });
+  const tableMessageId = await retireSeparateTable(channel, oldTableId, main.id);
+  let resultsScheduleMessageId = ref('resultsScheduleMessageId');
+  let resultsTableMessageId = ref('resultsTableMessageId');
+  if (resultsChannel && !sameChannel) {
+    assertCycle();
+    const preferredResult = resultsScheduleMessageId || resultsTableMessageId;
+    const result = await upsertMessage(resultsChannel, preferredResult, { ...payload, components: [buildScheduleButtons(group)] },
+      `${group.groupKey} Ergebnis-Gruppenzentrale`, { sendIfMissing: !preferredResult });
+    resultsTableMessageId = await retireSeparateTable(resultsChannel, resultsTableMessageId, result.id);
+    resultsScheduleMessageId = result.id;
+  } else if (sameChannel) { resultsScheduleMessageId = main.id; resultsTableMessageId = tableMessageId; }
+  return { headerMessageId: null, messageId: teams.id, teamsMessageId: teams.id, tableMessageId,
+    scheduleMessageId: main.id, resultsTableMessageId, resultsScheduleMessageId };
+}
+
 async function upsertGroupPosts(channel, group, refs = {}, resultsChannel = null) {
   const groupWithEvent = {
     ...group,
@@ -189,6 +236,9 @@ async function upsertGroupPosts(channel, group, refs = {}, resultsChannel = null
     embeds: [buildTeamOverviewEmbed(group)],
     allowedMentions: { parse: ['users'] },
   }, `${group.groupKey} Teamübersicht`);
+  if (supportsGroupDashboard(readEventData(groupWithEvent.eventKey), groupWithEvent)) {
+    return upsertCombinedGroupPosts(channel, groupWithEvent, refs, resultsChannel, teams);
+  }
   const existingTableMessageId = refs.tableMessageId || group.tableMessageId || null;
   let table = existingTableMessageId ? { id: existingTableMessageId } : null;
   try {
@@ -284,7 +334,7 @@ async function upsertGroupPosts(channel, group, refs = {}, resultsChannel = null
   };
 }
 
-async function performGroupPostsRefresh({ client, eventKey, event, group }) {
+async function performGroupPostsRefresh({ client, eventKey, event, group, skipLiveSchedule = false }) {
   if (!client || !group) return null;
 
   const persistedEvent = readEventData(eventKey);
@@ -319,7 +369,7 @@ async function performGroupPostsRefresh({ client, eventKey, event, group }) {
     ...messageRefs,
   }]);
 
-  await refreshLiveSchedule(client, eventKey, eventForRefresh).catch(error => {
+  if (!skipLiveSchedule) await refreshLiveSchedule(client, eventKey, eventForRefresh).catch(error => {
     console.warn(`[live-schedule] Gruppen-Refresh für ${eventKey} fehlgeschlagen: ${error.message}`);
   });
 
@@ -327,6 +377,27 @@ async function performGroupPostsRefresh({ client, eventKey, event, group }) {
 }
 
 function refreshGroupPosts({ client, eventKey, event, group }) {
+  const current = readEventData(eventKey);
+  if (current.groups?.status === 'completed' && supportsGroupDashboard(current, group)) {
+    const signature = JSON.stringify([current.cycle?.cycleKey || current.cycle?.eventDate,
+      Object.values(current.groups.groups || {}).map(g => [g.groupKey, g.slots, g.matchdays])]);
+    if (completedDashboardSignatures.get(eventKey) !== signature) {
+      return enqueueCoalesced(`group-posts:${eventKey}:completed-dashboards`, async () => {
+        let result;
+        const latest = readEventData(eventKey);
+        const cycle = latest.cycle?.cycleKey || latest.cycle?.eventDate;
+        for (const candidate of Object.values(latest.groups?.groups || {})) {
+          const currentCycle = readEventData(eventKey).cycle;
+          if ((currentCycle?.cycleKey || currentCycle?.eventDate) !== cycle) throw new Error('Cup-Zyklus wurde während der Abschlussansicht geändert.');
+          const refs = await performGroupPostsRefresh({ client, eventKey, event: latest, group: candidate, skipLiveSchedule: true });
+          if (candidate.groupKey === group?.groupKey) result = refs;
+        }
+        await refreshLiveSchedule(client, eventKey, readEventData(eventKey));
+        completedDashboardSignatures.set(eventKey, signature);
+        return result;
+      });
+    }
+  }
   const groupKey = group?.groupKey || 'unknown';
   return enqueueCoalesced(`group-posts:${eventKey}:${groupKey}`, () => (
     performGroupPostsRefresh({ client, eventKey, event, group })
@@ -374,7 +445,7 @@ function updateGroupMessageRefs(eventKey, event, groupUpdates) {
         tableMessageId: update.tableMessageId,
         scheduleMessageId: update.scheduleMessageId,
         resultsChannelId: update.resultsChannelId || previous.resultsChannelId || null,
-        resultsTableMessageId: update.resultsTableMessageId || previous.resultsTableMessageId || null,
+        resultsTableMessageId: update.resultsTableMessageId !== undefined ? update.resultsTableMessageId : previous.resultsTableMessageId || null,
         resultsScheduleMessageId: update.resultsScheduleMessageId || previous.resultsScheduleMessageId || null,
         updatedAt: nowIso(),
       };
