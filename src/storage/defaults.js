@@ -179,6 +179,7 @@ function createEventDefault(eventKey) {
         participantTeamIds: [],
         matchCount: 0,
       },
+      cupStatistics: { status: 'not_started', postedAt: null, snapshot: null, messageIds: {} },
       teamOfTheTournament: {
         performances: [],
         capturedMatches: [],

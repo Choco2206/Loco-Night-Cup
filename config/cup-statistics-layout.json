@@ -1,0 +1,342 @@
+{
+  "status": "enabled",
+  "channelId": "1585776143070531604",
+  "scope": "single_completed_cup",
+  "overview": {
+    "template": "assets/statistics/loco-cup-bilanz-top4.jpg",
+    "width": 1672,
+    "height": 941,
+    "topTeamCount": 4,
+    "placementOrder": [
+      "champion",
+      "runner_up",
+      "third_place_winner",
+      "third_place_loser"
+    ],
+    "cupLabel": {
+      "x": 837,
+      "y": 105,
+      "maxWidth": 270
+    },
+    "dateLabel": {
+      "x": 1503,
+      "y": 57,
+      "maxWidth": 215
+    },
+    "teams": {
+      "rowCenters": [
+        265,
+        323,
+        383,
+        442
+      ],
+      "crestX": 481,
+      "nameX": 536,
+      "nameMaxWidth": 485,
+      "recordX": 1118,
+      "goalsX": 1331
+    },
+    "scorers": {
+      "rowCenters": [
+        586,
+        645,
+        702
+      ],
+      "crestX": 292,
+      "nameX": 335,
+      "nameMaxWidth": 345,
+      "valueX": 746
+    },
+    "assistProviders": {
+      "rowCenters": [
+        586,
+        645,
+        702
+      ],
+      "crestX": 962,
+      "nameX": 1005,
+      "nameMaxWidth": 345,
+      "valueX": 1420
+    },
+    "summary": {
+      "y": 824,
+      "gamesX": 400,
+      "totalGoalsX": 833,
+      "biggestWinX": 1278
+    }
+  },
+  "dataRules": {
+    "teamResults": "confirmed cup fixture results, including corrected admin results",
+    "playerStats": "EA reports linked to this cup only, deduplicated by match and player",
+    "missingValues": "unknown, never fabricated zero",
+    "automaticZero": "no player statistics without a matched played fixture",
+    "posting": "after successful TOTT publication"
+  },
+  "scorersTop5": {
+    "template": "assets/statistics/loco-torjaeger-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "perGameX": 1076,
+    "shotsX": 1264,
+    "goalsX": 1475,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "goals_desc",
+    "scope": "single_completed_cup"
+  },
+  "assistsTop5": {
+    "template": "assets/statistics/loco-vorlagengeber-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "perGameX": 1076,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "assists_desc",
+    "scope": "single_completed_cup",
+    "passesMadeX": 1264,
+    "assistsX": 1475,
+    "perGameMetric": "assists",
+    "passesMetric": "passesMade"
+  },
+  "goalkeepersTop5": {
+    "template": "assets/statistics/loco-torhueter-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "averageRating_desc",
+    "scope": "single_completed_cup",
+    "savesX": 1076,
+    "cleanSheetsX": 1264,
+    "ratingX": 1475,
+    "position": "goalkeeper",
+    "minAppearances": 2
+  },
+  "defendersTop5": {
+    "template": "assets/statistics/loco-abwehr-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "averageRating_desc",
+    "scope": "single_completed_cup",
+    "cleanSheetsX": 1264,
+    "ratingX": 1475,
+    "position": "defender",
+    "minAppearances": 2,
+    "tacklesMadeX": 1076
+  },
+  "midfieldersTop5": {
+    "template": "assets/statistics/loco-mittelfeld-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "averageRating_desc",
+    "scope": "single_completed_cup",
+    "ratingX": 1475,
+    "position": "midfielder",
+    "minAppearances": 2,
+    "assistsX": 1076,
+    "passesMadeX": 1264
+  },
+  "forwardsTop5": {
+    "template": "assets/statistics/loco-sturm-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "coverageLabel": {
+      "x": 411,
+      "y": 892,
+      "maxWidth": 125
+    },
+    "sortBy": "averageRating_desc",
+    "scope": "single_completed_cup",
+    "ratingX": 1475,
+    "position": "forward",
+    "minAppearances": 2,
+    "goalsX": 1076,
+    "shotsX": 1264
+  },
+  "tacklersTop5": {
+    "template": "assets/statistics/loco-zweikaempfer-top5.jpg",
+    "width": 1672,
+    "height": 941,
+    "rankCount": 5,
+    "rowCenters": [
+      405,
+      499,
+      592,
+      683,
+      775
+    ],
+    "crestX": 285,
+    "nameX": 335,
+    "nameMaxWidth": 455,
+    "gamesX": 896,
+    "perGameX": 1076,
+    "cupLabel": {
+      "x": 830,
+      "y": 155,
+      "maxWidth": 340
+    },
+    "dateLabel": {
+      "x": 1490,
+      "y": 88,
+      "maxWidth": 210
+    },
+    "sortBy": "tacklesMade_desc",
+    "scope": "single_completed_cup",
+    "successRateX": 1264,
+    "tacklesMadeX": 1475,
+    "perGameMetric": "tacklesMade",
+    "successRateFormula": "sum(tacklesMade) / sum(tackleAttempts); unknown when attempts are missing or zero"
+  },
+  "enabledFromEventDate": "2026-12-24"
+}

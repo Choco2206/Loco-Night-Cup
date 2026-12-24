@@ -241,6 +241,15 @@ function playerRows(match, teamByEaClubId, lncMatchId) {
       rows.push({
         lncMatchId: String(lncMatchId), eaMatchId: eaMatchId(match), teamId: String(teamId),
         playerId: String(playerId), playerName: String(playerName), position, rating,
+        statsAvailable: Object.fromEntries(Object.entries({
+          goals: [player.goals], assists: [player.assists], shots: [player.shots],
+          tacklesMade: [player.tacklesmade, player.tacklesMade],
+          tackleAttempts: [player.tackleattempts, player.tackleAttempts],
+          saves: [player.saves, player.gkSaves],
+          cleanSheets: [player.cleansheetsany, player.cleansheetsdef, player.cleansheetsgk],
+          passesMade: [player.passesmade, player.passesMade],
+        }).map(([field, values]) => [field, values.some(value => value !== null && value !== undefined
+          && value !== '' && Number.isFinite(Number(value)))])),
         goals: Number(player.goals) || 0, assists: Number(player.assists) || 0,
         manOfTheMatch: Number(player.man_of_the_match ?? player.mom) || 0,
         tacklesMade: Number(player.tacklesmade ?? player.tacklesMade) || 0,

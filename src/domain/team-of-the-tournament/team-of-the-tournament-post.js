@@ -443,6 +443,9 @@ async function publishTeamOfTheTournament({ client, eventKey, force = false }) {
   await postTottAuditReport({ client, eventKey, event, state }).catch(error => {
     console.warn(`[tott-audit] ${eventKey}: Nachweisbericht konnte nicht gepostet werden: ${error.message}`);
   });
+  await require('../statistics/cup-statistics-post').publishCupStatistics({ client, eventKey }).catch(error => {
+    console.warn(`[cup-statistics] ${eventKey}: Veröffentlichung wird erneut versucht: ${error.message}`);
+  });
   console.info(`[tott] ${eventKey}: TOTT erfolgreich veröffentlicht in Kanal ${channel.id}. Message-ID: ${imageMessage.id}`);
   return { posted: true, serialNumber, channelId: channel.id, imageMessageId: imageMessage.id, awardsMessageId: awardsMessage.id };
 }
@@ -586,6 +589,7 @@ function scheduleTeamOfTheTournamentPost({ client, eventKey }) {
 }
 
 async function initTeamOfTheTournament(client) {
+  require('../statistics/cup-statistics-post').initCupStatistics(client);
   for (const eventKey of EVENT_KEYS) {
     try {
       const event = readEventData(eventKey);
