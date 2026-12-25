@@ -70,6 +70,10 @@ test('Discord flow selects the old matchday, previews EA, mentions opponents and
   assert.equal(finalized, 0);
   assert.deepEqual(adopt.sent[0].allowedMentions.users, ['ub', 'cob']);
   assert.match(adopt.sent[0].content, /<@ub>/);
+  assert.match(adopt.sent[0].content, /3 Minuten/);
+  assert.match(adopt.sent[0].content, /<t:\d+:R>/);
+  const deadline = event.groups.groups.A.matchdays[0].matches[0].eaResultProposal.confirmationDeadlineAt;
+  assert.ok(Date.parse(deadline) > Date.now() + 170000);
   const confirm = interaction(actionId(adopt.sent[0]), 'ub'); await click(confirm);
   assert.equal(finalized, 1);
   assert.equal(confirm.edits[0].components.length, 0);

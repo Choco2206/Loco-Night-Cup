@@ -44,7 +44,7 @@ function createSession(eventKey, phase, phaseKey, matchId, userId, now = Date.no
     if (!match || !ownKeys(match, userId).length) throw new Error('Du darfst diese Begegnung nicht melden.');
     assertEditable(event, phase, match);
     if (match.eaResultProposal?.status === 'pending') throw new Error('Ein Ergebnis wartet bereits auf die Bestätigung des Gegners.');
-    const pendingTokens = new Set(allMatches(event).filter(m => m.eaResultProposal?.status === 'pending').map(m => m.eaResultProposal.token));
+    const pendingTokens = new Set(allMatches(event).filter(m => m.eaResultProposal?.status === 'pending' || m.eaResultProposal?.autoFinalizePending).map(m => m.eaResultProposal.token));
     const sessions = Object.fromEntries(Object.entries(event.eaResultSessions || {}).filter(([t, s]) => s.expiresAt > now || pendingTokens.has(t)));
     sessions[token] = { phase, phaseKey, matchId: String(matchId), userId: String(userId), homeId: match.home.teamId,
       awayId: match.away.teamId, cycleKey: event.cycle?.cycleKey || null, matchCreatedAt: match.meta?.createdAt || null, createdAt: now, expiresAt: now + SESSION_MS };
@@ -156,18 +156,20 @@ function propose(eventKey, token, userId, manual = null) {
   });
   return outcome;
 }
-function decide(eventKey, token, userId, accept) {
+function decide(eventKey, token, userId, accept, { automatic = false, now = Date.now() } = {}) {
   let outcome;
   updateEventData(eventKey, event => {
     const { session, match } = sessionContext(event, token, userId, { opponent: true });
     const proposal = match.eaResultProposal;
     if (proposal?.token !== token || proposal.status !== 'pending') throw new Error('Diese Meldung ist bereits erledigt oder wurde ersetzt.');
-    if (proposal.submittedByUserId === String(userId) || !ownKeys(match, userId).some(p => p !== proposal.participantKey)) throw new Error('Bitte lasst das gegnerische Team bestätigen.');
+    if (automatic && (!accept || !proposal.messageId || now < confirmationDeadline(proposal))) throw new Error('Die Bestätigungsfrist läuft noch oder die Meldung wurde nicht zugestellt.');
+    if (!automatic && (proposal.submittedByUserId === String(userId) || !ownKeys(match, userId).some(p => p !== proposal.participantKey))) throw new Error('Bitte lasst das gegnerische Team bestätigen.');
     assertEditable(event, session.phase, match);
     if (JSON.stringify(match.result || null) !== JSON.stringify(proposal.previousResult) && !ZERO_SOURCES.has(match.result?.source)) throw new Error('Das Ergebnis wurde inzwischen geändert. Bitte einen Admin hinzuziehen.');
     proposal.status = accept ? 'confirmed' : 'rejected';
-    proposal.decidedByUserId = String(userId);
-    proposal.decidedAt = new Date().toISOString();
+    proposal.decidedByUserId = automatic ? null : String(userId);
+    proposal.decidedAt = new Date(now).toISOString();
+    if (automatic) Object.assign(proposal, { confirmationMode: 'timeout', autoFinalizePending: true });
     if (accept) {
       if (proposal.eaMatchId && allMatches(event).some(m => String(m.id) !== String(match.id) && m.result?.eaMatchId === proposal.eaMatchId)) throw new Error('Dieser EA-Spielbericht wurde inzwischen anderweitig verwendet.');
       const result = { homeGoals: proposal.homeGoals, awayGoals: proposal.awayGoals, source: proposal.source === 'ea' ? 'ea_confirmed' : 'teams',
@@ -190,4 +192,12 @@ function decide(eventKey, token, userId, accept) {
   });
   return outcome;
 }
-module.exports = { fixtures, selectable, assertEditable, createSession, sessionContext, identifyCandidates, lookup, propose, decide };
+function confirmationDeadline(proposal) {
+  return Date.parse(proposal.confirmationDeadlineAt || '') || Date.parse(proposal.submittedAt) + 3 * 60 * 1000;
+}
+function confirmExpired(eventKey, token, now = Date.now()) {
+  const session = readEventData(eventKey).eaResultSessions?.[token];
+  if (!session) throw new Error('Diese Auswahl ist abgelaufen.');
+  return decide(eventKey, token, session.userId, true, { automatic: true, now });
+}
+module.exports = { confirmationDeadline, confirmExpired, allMatches, fixtures, selectable, assertEditable, createSession, sessionContext, identifyCandidates, lookup, propose, decide };

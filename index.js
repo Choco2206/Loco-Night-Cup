@@ -149,6 +149,7 @@ async function main() {
           console.error('[feedback] Einrichtung fehlgeschlagen; übrige Bot-Systeme starten trotzdem:', error);
         }
       });
+      await runStartupStep('Ergebnis-Bestätigungsfristen', () => require('./src/domain/results/ea-result-timeouts').init(client));
       await runStartupStep('Gruppen', () => groupSystem.init(client));
       await runStartupStep('K.O.-Runden', () => knockoutSystem.initKnockoutReleases(client));
       await runStartupStep('Größenvideo-Anforderung', () => videoRequestSystem.init(client));

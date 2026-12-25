@@ -80,11 +80,12 @@ async function submit(interaction, eventKey, token, client, manualScore = null) 
   const { match, proposal } = service.propose(eventKey, token, interaction.user.id, manualScore);
   const opponent = [match.home, match.away].find(p => (p.participantKey || `team:${p.teamId}`) !== proposal.participantKey);
   const ids = [...new Set(contacts(opponent))];
+  const confirmationDeadlineAt = new Date(Date.now() + 3 * 60 * 1000).toISOString();
   const message = await interaction.channel.send({
     content: [`🐺 **Abgepfiffen. Jetzt seid ihr dran!**`,
       `**${label(match.home)} ${proposal.homeGoals}:${proposal.awayGoals} ${label(match.away)}** · Spieltag ${match.matchday || match.release?.slot || 1}`,
       proposal.source === 'ea' ? '📡 Ergebnis aus dem EA-Spielbericht übernommen.' : '✍️ Ergebnis vom gegnerischen Manager gemeldet.',
-      ids.map(id => `<@${id}>`).join(' '), 'Bitte prüft das Ergebnis und bestätigt es kurz. Bis dahin bleibt die bisherige Wertung bestehen.'].join('\n'),
+      ids.map(id => `<@${id}>`).join(' '), `Ihr habt **3 Minuten** zum Bestätigen oder Beanstanden. Ohne Rückmeldung wird das Ergebnis automatisch übernommen: <t:${Math.floor(Date.parse(confirmationDeadlineAt) / 1000)}:R>. Bis dahin bleibt die bisherige Wertung bestehen.`].join('\n'),
     components: [row(button('confirm', eventKey, token, '✅ Ergebnis bestätigen', ButtonStyle.Success), button('reject', eventKey, token, '🚩 Ergebnis beanstanden', ButtonStyle.Danger))],
     allowedMentions: { users: ids, parse: [] },
   }).catch(async error => {
@@ -97,10 +98,10 @@ async function submit(interaction, eventKey, token, client, manualScore = null) 
   });
   updateEventData(eventKey, event => {
     const { match: current } = service.sessionContext(event, token, interaction.user.id);
-    if (current.eaResultProposal?.token === token) Object.assign(current.eaResultProposal, { channelId: interaction.channelId, messageId: message.id });
+    if (current.eaResultProposal?.token === token) Object.assign(current.eaResultProposal, { channelId: interaction.channelId, messageId: message.id, confirmationDeadlineAt });
     return event;
   });
-  await interaction.editReply({ content: '📡 Ergebnis gemeldet. Die Bestätigung des Gegners steht noch aus.' });
+  await interaction.editReply({ content: '📡 Ergebnis gemeldet. Der Gegner hat 3 Minuten zum Bestätigen oder Beanstanden. Ohne Rückmeldung wird es automatisch übernommen.' });
   return true;
 }
 async function decide(interaction, eventKey, token, client, accept) {
