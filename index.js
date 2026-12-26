@@ -128,6 +128,10 @@ async function main() {
     try {
       runBootstrap();
       console.log(`Bot online as ${readyClient.user.tag}`);
+      // Restore existing public posts before unrelated channel setup can fail.
+      await runStartupStep('Live-Spielplan', () => liveScheduleSystem.refreshLiveScheduleForActiveEvents(client)).catch(error => {
+        console.error('[live-schedule] Wiederherstellung beim Start fehlgeschlagen:', error);
+      });
       await runStartupStep('Sperren', () => banSystem.initBanService(client));
       await runStartupStep('Teams', () => teamSystem.init(client));
       await runStartupStep('Premium', () => premiumSystem.init(client).catch(error => {
@@ -159,7 +163,6 @@ async function main() {
       await runStartupStep('Loco Legacy Ranking', () => initLegacyRanking(client));
       await runStartupStep('Facebook Social Media', () => facebookFeedSystem.init(client));
       initPendingResultConfirmations(client);
-      await runStartupStep('Live-Spielplan', () => liveScheduleSystem.refreshLiveScheduleForActiveEvents(client));
       liveScheduleSystem.schedulePendingLiveScheduleCleanups(client);
       schedulePendingAutoCleanups(client);
       console.log('[startup] Alle Systeme initialisiert');
@@ -231,3 +234,4 @@ main().catch(error => {
   console.error('Fatal startup error:', error);
   process.exitCode = 1;
 });
+

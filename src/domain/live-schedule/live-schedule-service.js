@@ -273,6 +273,7 @@ async function performLiveScheduleRefresh(client, eventKey, event = null, orderR
       const unchanged = Boolean(existing && imageKey && savedKey === imageKey);
       const message = unchanged ? existing : await upsertMessage(channel, knockoutMessageIds[roundKey], payload);
       knockoutMessageIds[roundKey] = message.id;
+      console.log(`[live-schedule] ${eventKey}/${roundKey}: ${imageKey ? 'KO-Grafik' : 'Textansicht'} ${unchanged ? 'unverändert' : 'aktualisiert'} (Nachricht ${message.id}).`);
       updateJson(FILES.messages, createMessagesDefault(), current => {
         current.liveSchedule = { ...(current.liveSchedule || {}), knockoutMessageIds: { ...knockoutMessageIds }, knockoutImageKeys: { ...(current.liveSchedule?.knockoutImageKeys || {}), [roundKey]: imageKey }, updatedAt: nowIso() };
         return current;
@@ -427,11 +428,14 @@ function schedulePendingLiveScheduleCleanups(client) {
 }
 
 async function refreshLiveScheduleForActiveEvents(client) {
+  let visibleEvents = 0;
   for (const eventKey of EVENT_KEYS) {
     const event = readEventData(eventKey);
     if (!isLiveEvent(event)) continue;
+    visibleEvents += 1;
     await refreshLiveSchedule(client, eventKey, event).catch(error => console.warn(`[live-schedule] ${eventKey}: ${error.message}`));
   }
+  console.log(`[live-schedule] Wiederherstellung abgeschlossen: ${visibleEvents} Turnierstände mit sichtbarer Spielphase geprüft.`);
 }
 
 module.exports = {
