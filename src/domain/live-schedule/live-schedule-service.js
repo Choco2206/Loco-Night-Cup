@@ -257,8 +257,26 @@ async function performLiveScheduleRefresh(client, eventKey, event = null, orderR
     groupMessageIds.league_schedule = scheduleMessage.id;
   } else if (phase === 'knockout') {
     for (const [roundKey, round] of activeRounds(currentEvent)) {
-      const message = await upsertMessage(channel, knockoutMessageIds[roundKey], { embeds: [buildRoundEmbed(currentEvent, roundKey, round)], allowedMentions: { parse: [] } });
+      const embed = buildRoundEmbed(currentEvent, roundKey, round);
+      let payload = { embeds: [embed], attachments: [], allowedMentions: { parse: [] } };
+      let imageKey = null;
+      try {
+        const dashboard = await require('../knockout/knockout-dashboard').buildKnockoutDashboardPayload(currentEvent, roundKey, round);
+        if (dashboard) {
+          imageKey = dashboard.dashboardKey;
+          embed.setDescription(null).setImage(`attachment://${dashboard.files[0].name}`);
+          payload = { ...dashboard, embeds: [embed] };
+        }
+      } catch (error) { console.warn(`[live-schedule] ${roundKey}: Grafik fehlgeschlagen, Textansicht bleibt aktiv: ${error.message}`); }
+      const existing = await fetchMessage(channel, knockoutMessageIds[roundKey]);
+      const savedKey = readJson(FILES.messages, createMessagesDefault()).liveSchedule?.knockoutImageKeys?.[roundKey];
+      const unchanged = Boolean(existing && imageKey && savedKey === imageKey);
+      const message = unchanged ? existing : await upsertMessage(channel, knockoutMessageIds[roundKey], payload);
       knockoutMessageIds[roundKey] = message.id;
+      updateJson(FILES.messages, createMessagesDefault(), current => {
+        current.liveSchedule = { ...(current.liveSchedule || {}), knockoutMessageIds: { ...knockoutMessageIds }, knockoutImageKeys: { ...(current.liveSchedule?.knockoutImageKeys || {}), [roundKey]: imageKey }, updatedAt: nowIso() };
+        return current;
+      });
     }
   }
 
@@ -424,3 +442,4 @@ module.exports = {
   scheduleLiveScheduleCleanupForEvent,
   schedulePendingLiveScheduleCleanups,
 };
+
