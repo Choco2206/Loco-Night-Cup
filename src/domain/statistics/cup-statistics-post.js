@@ -41,24 +41,30 @@ async function publishCupStatistics({ client, eventKey }) {
       const channel = await client.channels.fetch(config.channelId);
       if (!channel?.send) throw new Error('Statistikkanal wurde nicht gefunden oder ist nicht beschreibbar.');
       const messageIds = { ...(state.messageIds || {}) };
-      const { KEYS, TITLES, renderCupStatistics } = renderer();
+      const { KEYS, renderCupStatistics } = renderer();
       const recent = channel.messages?.fetch ? await channel.messages.fetch({ limit: 100 }).catch(() => null) : null;
-      for (const key of KEYS) {
+      const pendingKeys = KEYS.filter(key => !messageIds[key]);
+      if (pendingKeys.length) {
         assertCycle(eventKey, cycle);
-        if (messageIds[key]) continue;
-        const nonce = createHash('sha256').update(`cup-statistics:${eventKey}:${cycle}:${key}`).digest('hex').slice(0, 24);
+        const nonce = createHash('sha256').update(`cup-statistics:${eventKey}:${cycle}:bundle`).digest('hex').slice(0, 24);
         const marker = `||lnc-stat:${nonce}||`;
         const recovered = recent && [...recent.values()].find(m => m.author?.id === client.user?.id && m.content?.includes(marker));
-        if (recovered) messageIds[key] = recovered.id;
-        else {
-          const image = await renderCupStatistics({ snapshot, key });
+        let messageId = recovered?.id;
+        if (!messageId) {
+          const files = [];
+          for (const key of pendingKeys) {
+            const image = await renderCupStatistics({ snapshot, key });
+            files.push({ attachment: image.buffer, name: image.fileName });
+          }
           assertCycle(eventKey, cycle);
+          const date = String(snapshot.eventDate).replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3.$2.$1');
           const sent = await channel.send({
-            content: `🐺 **LOCO NIGHT CUP #${snapshot.cupNumber} · ${snapshot.eventDate}**\n**${TITLES[key]}** · EA-Spielerwerte beider Teams: ${snapshot.coverage.completeMatches}/${snapshot.coverage.playedMatches} gespielte Begegnungen.\n${marker}`,
-            files: [{ attachment: image.buffer, name: image.fileName }], allowedMentions: { parse: [] }, nonce, enforceNonce: true,
+            content: `@everyone\n🔥 **LOCO NIGHT CUP #${snapshot.cupNumber} | ${date}** 🔥\n\n📊 **Die Statistiken des Turnierabends sind da!**\nWer hat vorne geknipst, hinten dichtgemacht und die Zweikämpfe für sich entschieden? Hier gibt’s die Zahlen zur Nacht und eure Top-Performer auf einen Blick! 🐺🏆\n\n💪 Glückwunsch an alle, die sich einen Platz in den Rankings erspielt haben. Danke an alle Teams für den Abend!\n\n📈 EA-Spielerwerte beider Teams: **${snapshot.coverage.completeMatches}/${snapshot.coverage.playedMatches}** gespielte Begegnungen erfasst.\n\n🌙 **Wenn andere schlafen, spielen wir um Titel.**\n${marker}`,
+            files, allowedMentions: { parse: ['everyone'] }, nonce, enforceNonce: true,
           });
-          messageIds[key] = sent.id;
+          messageId = sent.id;
         }
+        for (const key of pendingKeys) messageIds[key] = messageId;
         saveState(eventKey, cycle, { messageIds: { ...messageIds } });
       }
       saveState(eventKey, cycle, { status: 'posted', postedAt: new Date().toISOString(), lastError: null, retryAt: null });

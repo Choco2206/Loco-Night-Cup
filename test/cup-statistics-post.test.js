@@ -31,17 +31,17 @@ test('publication waits for completed cup and successfully posted TOTT', async (
   const h = harness(); h.event.ceremony.teamOfTheTournament.postedAt = null;
   assert.equal((await h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' })).posted, false); assert.equal(h.sent.length, 0);
 });
-test('eight images post once and concurrent calls share the same series', async () => {
+test('eight images share one dated announcement and concurrent calls send once', async () => {
   const h = harness(); await Promise.all([1, 2, 3].map(() => h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' })));
-  assert.equal(h.sent.length, 8); assert.equal(Object.keys(h.event.ceremony.cupStatistics.messageIds).length, 8);
+  assert.equal(h.sent.length, 1); assert.equal(h.sent[0].files.length, 8); assert.match(h.sent[0].content, /@everyone/); assert.match(h.sent[0].content, /24\.12\.2026/); assert.equal(Object.keys(h.event.ceremony.cupStatistics.messageIds).length, 8);
   assert.equal((await h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' })).reason, 'already_posted');
-  assert.ok(h.sent.every(m => m.enforceNonce && m.allowedMentions.parse.length === 0));
+  assert.ok(h.sent.every(m => m.enforceNonce && m.allowedMentions.parse.includes('everyone')));
 });
-test('partial send failure resumes missing graphics without repeating successful ones', async () => {
-  const h = harness({ failAt: 3 });
+test('failed bundle retries as a single message', async () => {
+  const h = harness({ failAt: 1 });
   await assert.rejects(h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' }), /temporary/);
-  assert.equal(Object.keys(h.event.ceremony.cupStatistics.messageIds).length, 2);
-  await h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' }); assert.equal(h.sent.length, 8);
+  assert.equal(h.event.ceremony.cupStatistics.messageIds, undefined);
+  await h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' }); assert.equal(h.sent.length, 1);
 });
 test('cycle reset during send never writes old statistics into the new cup', async () => {
   const h = harness({ resetAt: 1 }); await assert.rejects(h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' }), /früheren|zurückgesetzt/);
@@ -53,8 +53,8 @@ test('earlier cups and special events are not back-posted by the initial rollout
   h.event.cycle.eventDate = '2026-12-24'; assert.equal((await h.api.publishCupStatistics({ client: h.client, eventKey: 'bomber_halloween' })).reason, 'not_ready');
 });
 test('a message sent just before a crash is recovered by its own-bot marker', async () => {
-  const crypto = require('node:crypto'); const nonce = crypto.createHash('sha256').update('cup-statistics:thursday:thursday:2026-12-24:overview').digest('hex').slice(0, 24);
+  const crypto = require('node:crypto'); const nonce = crypto.createHash('sha256').update('cup-statistics:thursday:thursday:2026-12-24:bundle').digest('hex').slice(0, 24);
   const h = harness({ recovered: [{ id: 'already-sent', author: { id: 'bot' }, content: `||lnc-stat:${nonce}||` }] });
   await h.api.publishCupStatistics({ client: h.client, eventKey: 'thursday' });
-  assert.equal(h.sent.length, 7); assert.equal(h.event.ceremony.cupStatistics.messageIds.overview, 'already-sent');
+  assert.equal(h.sent.length, 0); assert.equal(h.event.ceremony.cupStatistics.messageIds.overview, 'already-sent');
 });
