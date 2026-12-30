@@ -3,6 +3,18 @@
 // One-off start in the night of December 24 to December 25 (Europe/Berlin).
 // The weekday's recurring profile remains unchanged.
 function getDateScheduleOverride(eventKey, eventDate) {
+  if (eventKey === 'wednesday' && eventDate === '2026-12-30') {
+    return {
+      deadlineTime: '23:15',
+      lateWindowUntilTime: '23:30',
+      drawTime: '23:35',
+      tournamentStartTime: '23:45',
+      deadlineIsNextDay: false,
+      lateWindowIsNextDay: false,
+      drawIsNextDay: false,
+      startIsNextDay: false,
+    };
+  }
   if (eventKey !== 'thursday' || eventDate !== '2026-12-24') return null;
   return {
     deadlineTime: '23:45',
