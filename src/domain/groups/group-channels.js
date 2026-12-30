@@ -195,6 +195,19 @@ async function ensureGroupVideoChannel(guild, settings, group) {
   });
 }
 
+async function sortGroupChannels(guild, settings, groups) {
+  const categoryId = settings.categories?.groupCategoryId;
+  if (!categoryId || !guild.channels?.setPositions) return;
+  const channels = Object.values(groups || {})
+    .sort((a, b) => String(a.groupKey).localeCompare(String(b.groupKey), 'en'))
+    .flatMap(group => [group.channelId, group.resultsChannelId, group.videoChannelId])
+    .map(id => guild.channels.cache.get(id))
+    .filter(channel => channel && channel.parentId === categoryId);
+  if (!channels.length) return;
+  const first = Math.min(...channels.map(channel => channel.rawPosition ?? channel.position ?? 0));
+  await guild.channels.setPositions(channels.map((channel, index) => ({ channel: channel.id, position: first + index })));
+}
+
 async function prepareGroupChannels({ client, event }) {
   if (!client) return { prepared: 0, skippedGroups: [] };
 
@@ -235,6 +248,7 @@ module.exports = {
   ensureGroupVideoChannel,
   getGroupUserIds,
   prepareGroupChannels,
+  sortGroupChannels,
   resultsChannelNameForGroup,
 };
 

@@ -7,7 +7,7 @@ const { buildLockedParticipantField, groupCountForSize } = require('./event-form
 const { createGroups } = require('../groups/group-draw');
 const { assertCanLockEvent, assertGroupsHaveSlots } = require('../groups/group-validation');
 const { ensureGroupRolesAndMembers } = require('../groups/group-roles');
-const { ensureGroupChannel, ensureGroupResultsChannel, ensureGroupVideoChannel, getGroupUserIds } = require('../groups/group-channels');
+const { ensureGroupChannel, ensureGroupResultsChannel, ensureGroupVideoChannel, getGroupUserIds, sortGroupChannels } = require('../groups/group-channels');
 const { updateGroupMessageRefs, upsertGroupPosts } = require('../groups/group-posts');
 const { createInitialReleaseState, maybeReleaseNextSlot, scheduleEvent } = require('../groups/group-releases');
 const { refreshLiveSchedule } = require('../live-schedule');
@@ -160,6 +160,7 @@ async function syncGroupDiscordResources({ eventKey, event, client, guild, setti
     }
   }
 
+  await sortGroupChannels(roleResult.guild || guild, settings, event.groups?.groups).catch(error => console.warn(`[groups] Kanalreihenfolge: ${error.message}`));
   updateGeneratedSettings(updates);
   updateGroupMessageRefs(eventKey, event, updates);
   return updates;
