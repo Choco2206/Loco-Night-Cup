@@ -407,8 +407,12 @@ async function notifyAdminDecision(interaction, match) {
 
 async function finalizeConfirmedGroupResult(client, eventKey, groupKey, outcome) {
   scheduleRatingCapture(eventKey, outcome.match);
+  // Once all scores are final, put the playable K.O. stage ahead of image refreshes.
+  const groupsComplete = readEventData(eventKey).groups?.status === 'completed'
+    && outcome.group?.phaseType !== 'league';
+  if (groupsComplete) await afterGroupResultConfirmed(client, eventKey, groupKey);
   await refreshPhasePosts(client, eventKey, outcome.event, outcome.group);
-  await afterGroupResultConfirmed(client, eventKey, groupKey);
+  if (!groupsComplete) await afterGroupResultConfirmed(client, eventKey, groupKey);
 }
 
 function buildMatchdaySelect(eventKey, groupKey, matchdays) {

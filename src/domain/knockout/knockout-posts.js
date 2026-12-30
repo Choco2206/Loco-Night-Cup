@@ -17,7 +17,7 @@ const { readEventData, updateEventData } = require('../events/event-repository')
 const { getConfiguredGuild, getTeamUserIds } = require('../groups/group-roles');
 const { findTeamById } = require('../teams/team-service');
 const { ROUND_LABELS } = require('./knockout-bracket');
-const { buildRoundReleasePayload, getRoundReminderAt, isRoundReadyForRelease, ROUND_VIDEO_CHANNEL_NAMES } = require('./knockout-release');
+const { buildRoundReleasePayload, getRoundPostPlan, getRoundReminderAt, isRoundReadyForRelease, ROUND_VIDEO_CHANNEL_NAMES } = require('./knockout-release');
 const { renderKoImage } = require('../../../utils/ko-image-renderer');
 const { getGraphicsVariant } = require('../graphics/graphics-profile');
 const { isBomberXLocoEvent } = require('../events/bomber-x-loco-config');
@@ -193,7 +193,7 @@ function channelOverwrites(guild, settings, { userIds = [], roleIds = [], public
 async function applyOverwrites(channel, overwrites) {
   if (!channel?.permissionOverwrites) return;
   for (const overwrite of overwrites) {
-    await channel.permissionOverwrites.edit(overwrite.id, overwriteOptions(overwrite)).catch(() => null);
+    await channel.permissionOverwrites.edit(overwrite.id, overwriteOptions(overwrite));
   }
 }
 
@@ -262,27 +262,27 @@ async function ensureKnockoutRole(guild, settings, roundKey) {
   });
 }
 
-async function syncKnockoutRoles(guild, settings, event) {
+async function syncKnockoutRoles(guild, settings, event, roundKeys = activeRoundKeys(event), { fetchMembers = true } = {}) {
   const roleIds = {};
   const desiredUsersByRoleId = {};
 
-  for (const roundKey of activeRoundKeys(event)) {
-    const role = await ensureKnockoutRole(guild, settings, roundKey).catch(() => null);
+  for (const roundKey of roundKeys) {
+    const role = await ensureKnockoutRole(guild, settings, roundKey);
     if (!role) continue;
     roleIds[roundKey] = role.id;
     desiredUsersByRoleId[role.id] = getRoundTeamUserIds(event.knockout?.rounds?.[roundKey]);
   }
 
-  await guild.members.fetch().catch(() => null);
+  if (fetchMembers) await guild.members.fetch().catch(() => null);
   for (const [roundKey, roleId] of Object.entries(roleIds)) {
-    const role = await guild.roles.fetch(roleId).catch(() => null);
-    if (!role) continue;
+    const role = await guild.roles.fetch(roleId);
+    if (!role) throw new Error(`K.O.-Rolle ${roleId} konnte nicht geladen werden.`);
     const desired = new Set(desiredUsersByRoleId[roleId] || []);
 
     for (const userId of desired) {
       const member = await guild.members.fetch(userId).catch(() => null);
       if (member && !member.roles.cache.has(role.id)) {
-        await member.roles.add(role.id, 'Loco Night Cup K.O.-Rollen-Sync').catch(() => null);
+        await member.roles.add(role.id, 'Loco Night Cup K.O.-Rollen-Sync');
       }
     }
 
@@ -722,34 +722,39 @@ async function performKnockoutPostUpsert({ client, guild = null, eventKey, event
   if (!targetGuild) return null;
 
   const category = await ensureKnockoutCategory(targetGuild, settings);
-  const roundRoles = await syncKnockoutRoles(targetGuild, settings, event);
-  const overviewChannel = await ensureTextChannel({
-    guild: targetGuild,
-    settings,
-    name: KNOCKOUT_OVERVIEW_CHANNEL_NAME,
-    category,
-    roleIds: uniqueStrings(Object.values(roundRoles)),
-    existingChannelId: event.knockout?.overviewChannelId || event.knockout?.channelId || null,
-  });
-  const overviewMessageId = event.knockout?.overviewMessageId || event.knockout?.messageId || null;
-  let overviewMessage;
-  try {
-    overviewMessage = await upsertMessage(overviewChannel, overviewMessageId, await buildOverviewImagePayload(eventKey, event));
-  } catch (error) {
-    console.error('[KO IMAGE ERROR]', {
-      phase: 'qualification_overview', eventId: eventKey,
-      qualifiedTeamCount: event.knockout?.qualifiedTeams?.length || 0, error: error.message,
-    });
-    overviewMessage = await upsertMessage(overviewChannel, overviewMessageId, {
-      content: null, embeds: [buildOverviewEmbed(eventKey, event)], attachments: [], allowedMentions: { parse: [] },
-    });
-  }
-
+  const plan = getRoundPostPlan(event);
+  const roundRoles = {};
   const roundPosts = {};
   const roundChannels = {};
-  const roundChannelObjects = {};
-  for (const roundKey of activeRoundKeys(event)) {
-    const round = event.knockout.rounds[roundKey];
+  let overviewChannel = null;
+  let overviewMessage = null;
+  let fetchedMembers = false;
+  const cycleKey = event.cycle?.cycleKey || null;
+  const startedAt = Date.now();
+  // Finish and announce the playable stage before touching future stages.
+  for (const roundKey of [...plan.current, ...plan.next, ...plan.previous]) {
+    event = readEventData(eventKey);
+    if ((event.cycle?.cycleKey || null) !== cycleKey) return null;
+    const round = event.knockout?.rounds?.[roundKey];
+    if (!round?.matches?.length) continue;
+    Object.assign(roundRoles, await syncKnockoutRoles(targetGuild, settings, event, [roundKey], { fetchMembers: !fetchedMembers }));
+    fetchedMembers = true;
+    // Persist new role IDs immediately, including when a later Discord write fails.
+    updateGeneratedSettings({ categoryId: category.id, roundChannels: {}, roundRoles });
+    settings.roles = { ...(settings.roles || {}), knockoutRoleIds: { ...(settings.roles?.knockoutRoleIds || {}), ...roundRoles } };
+    if (!overviewChannel) {
+      overviewChannel = await ensureTextChannel({
+        guild: targetGuild, settings, name: KNOCKOUT_OVERVIEW_CHANNEL_NAME, category,
+        roleIds: uniqueStrings(activeRoundKeys(event).map(key => settings.roles.knockoutRoleIds[key])),
+        existingChannelId: event.knockout?.overviewChannelId || event.knockout?.channelId || null,
+      });
+      // A useful text overview is enough until the first round has been released.
+      const overviewId = event.knockout?.overviewMessageId || event.knockout?.messageId || null;
+      overviewMessage = overviewId ? await overviewChannel.messages.fetch(overviewId).catch(() => null) : null;
+      if (!overviewMessage) overviewMessage = await upsertMessage(overviewChannel, overviewId, {
+        content: null, embeds: [buildOverviewEmbed(eventKey, event)], attachments: [], allowedMentions: { parse: [] },
+      });
+    }
     const channel = await ensureTextChannel({
       guild: targetGuild,
       settings,
@@ -774,36 +779,66 @@ async function performKnockoutPostUpsert({ client, guild = null, eventKey, event
       roleIds: roundRoles[roundKey] ? [roundRoles[roundKey]] : [],
       existingChannelId: round.resultsChannelId || null,
     });
-    let message;
+    let payload;
     try {
-      message = await upsertMessage(channel, round.messageId || null, await buildRoundImagePayload(eventKey, event, roundKey, { includeButtons: false }));
+      payload = await buildRoundImagePayload(eventKey, event, roundKey);
     } catch (error) {
-      console.error('[KO IMAGE ERROR]', {
-        phase: roundKey, eventId: eventKey, template: ROUND_CHANNEL_NAMES[roundKey], error: error.message,
-      });
-      message = await upsertMessage(channel, round.messageId || null, {
-        content: null,
-        embeds: [buildRoundEmbed(eventKey, event, roundKey)],
-        attachments: [],
-        components: [],
-        allowedMentions: { parse: [] },
-      });
-    }
-    let resultsMessage;
-    try {
-      resultsMessage = await upsertMessage(resultsChannel, round.resultsMessageId || null, await buildRoundImagePayload(eventKey, event, roundKey));
-    } catch (error) {
-      resultsMessage = await upsertMessage(resultsChannel, round.resultsMessageId || null, {
-        content: null, embeds: [buildRoundEmbed(eventKey, event, roundKey)], attachments: [],
+      console.error('[KO IMAGE ERROR]', { phase: roundKey, eventId: eventKey, error: error.message });
+      payload = {
+        content: roundStatusContent(round), embeds: [buildRoundEmbed(eventKey, event, roundKey)], attachments: [],
         components: [buildRoundButtons(eventKey, roundKey)], allowedMentions: { parse: [] },
-      });
+      };
     }
+    async function postRound(targetChannel, messageId, includeButtons) {
+      const components = includeButtons ? [buildRoundButtons(eventKey, roundKey)] : [];
+      try {
+        return await upsertMessage(targetChannel, messageId, { ...payload, components });
+      } catch (error) {
+        if (!payload.files?.length) throw error;
+        console.warn(`[knockout] ${eventKey}/${roundKey}: image upload failed, using text: ${error.message}`);
+        return upsertMessage(targetChannel, messageId, {
+          content: roundStatusContent(round), embeds: [buildRoundEmbed(eventKey, event, roundKey)],
+          attachments: [], components, allowedMentions: { parse: [] },
+        });
+      }
+    }
+    const message = await postRound(channel, round.messageId || null, false);
+    const resultsMessage = await postRound(resultsChannel, round.resultsMessageId || null, true);
     roundPosts[roundKey] = {
       channelId: channel.id, videoChannelId: videoChannel.id, messageId: message.id,
       resultsChannelId: resultsChannel.id, resultsMessageId: resultsMessage.id,
     };
     roundChannels[roundKey] = channel.id;
-    roundChannelObjects[roundKey] = channel;
+    // Save each completed round before the release ping. Restarts reuse these refs.
+    updateGeneratedSettings({ categoryId: category.id, roundChannels, roundRoles });
+    updateKnockoutMessageState({
+      eventKey, event, categoryId: category.id,
+      overview: { channelId: overviewChannel.id, messageId: overviewMessage.id }, roundPosts,
+    });
+    updateEventData(eventKey, current => {
+      if ((current.cycle?.cycleKey || null) !== cycleKey) return current;
+      current.knockout.categoryId = category.id;
+      current.knockout.overviewChannelId = overviewChannel.id;
+      current.knockout.overviewMessageId = overviewMessage.id;
+      Object.assign(current.knockout.rounds[roundKey], roundPosts[roundKey]);
+      return current;
+    });
+    await ensureRoundReleaseMessage({
+      channel, event, eventKey, roundKey,
+      round: event.knockout.rounds[roundKey], roleId: roundRoles[roundKey] || null,
+    });
+    console.info(`[knockout] ${eventKey}: ${roundKey} prepared/released after ${Date.now() - startedAt}ms`);
+  }
+  if (!overviewChannel) return null;
+  event = readEventData(eventKey);
+  // Give newly prepared roles access to the shared overview after play can start.
+  await applyOverwrites(overviewChannel, channelOverwrites(targetGuild, settings, {
+    roleIds: uniqueStrings(activeRoundKeys(event).map(key => settings.roles.knockoutRoleIds[key])),
+  }));
+  try {
+    overviewMessage = await upsertMessage(overviewChannel, overviewMessage.id, await buildOverviewImagePayload(eventKey, event));
+  } catch (error) {
+    console.warn(`[knockout] ${eventKey}: overview image refresh failed: ${error.message}`);
   }
 
   updateGeneratedSettings({ categoryId: category.id, roundChannels, roundRoles });
@@ -833,18 +868,6 @@ async function performKnockoutPostUpsert({ client, guild = null, eventKey, event
     return current;
   });
 
-  for (const roundKey of activeRoundKeys(event)) {
-    const channel = roundChannelObjects[roundKey];
-    if (!channel) continue;
-    await ensureRoundReleaseMessage({
-      channel,
-      event,
-      eventKey,
-      roundKey,
-      round: event.knockout.rounds[roundKey],
-      roleId: roundRoles[roundKey] || null,
-    });
-  }
 
   return {
     categoryId: category.id,

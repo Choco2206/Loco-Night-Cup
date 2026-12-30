@@ -47,6 +47,21 @@ function isRoundReadyForRelease(event, roundKey) {
     || prerequisiteRound?.status === 'not_needed'
     || roundConfirmed(prerequisiteRound);
 }
+// Keep only the current stage and one stage ahead on the preparation path.
+// The two placement matches form one stage so neither waits for the other.
+function getRoundPostPlan(event) {
+  const rounds = event?.knockout?.rounds || {};
+  const stages = [
+    ['round_of_32'], ['round_of_16'], ['quarter_final'], ['semi_final'], ['third_place', 'final'],
+  ].map(keys => keys.filter(key => rounds[key]?.matches?.length && rounds[key].status !== 'not_needed'))
+    .filter(keys => keys.length);
+  const complete = key => rounds[key].status === 'completed'
+    || rounds[key].matches.every(match => match.status === 'confirmed');
+  const index = stages.findIndex(keys => !keys.every(complete));
+  if (index < 0) return { current: stages.at(-1) || [], next: [], previous: [] };
+  return { current: stages[index], next: stages[index + 1] || [], previous: stages[index - 1] || [] };
+}
+
 function buildRoundReleaseContent({ label, releasedAt }) {
   const inviteEnd = addMinutes(releasedAt, INVITE_WINDOW_MINUTES);
   return [`📢 **${label} ist freigegeben.**`,`Einladezeit: **${formatHm(releasedAt)} Uhr bis ${formatHm(inviteEnd)} Uhr**.`,'Bitte ladet eure Gegner innerhalb dieses Zeitfensters ein und startet anschließend eure Partie.'].join('\n');
@@ -57,6 +72,7 @@ function buildRoundReleasePayload({ label, releasedAt, roleId = null }) {
 }
 
 module.exports = {
+  getRoundPostPlan,
   INVITE_WINDOW_MINUTES,
   ROUND_REMINDER_MINUTES,
   ROUND_VIDEO_CHANNEL_NAMES,
