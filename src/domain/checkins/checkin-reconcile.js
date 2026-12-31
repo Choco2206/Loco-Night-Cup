@@ -1,5 +1,7 @@
 'use strict';
 
+const { isNewYearsEvePause } = require('../events/new-years-eve');
+
 const { GTA_CUP_KEY, GTA_CUP_CHANNEL, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
 
 const { SEASONAL_CUP, SEASONAL_CUP_NAME } = require('../events/bomber-x-loco-config');
@@ -417,6 +419,10 @@ async function reconcileCheckinEvent(eventKey, client = activeClient, now = new 
   const settings = readSettings();
   const repaired = repairEventCycle(eventKey, settings, now);
   const event = repaired.event;
+  if (isNewYearsEvePause(eventKey, event.cycle?.eventDate)) {
+    if (repaired.changed) await refreshCheckinMessage(eventKey, client);
+    return { changed: repaired.changed, event };
+  }
   if (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled) return { changed: repaired.changed, event };
   if (eventKey === HALLOWEEN_EVENT_KEY && event.cycle?.eventDate === HALLOWEEN_EVENT_DATE
       && (repaired.changed || !event.meta?.christmasPanelRefreshedAt)) {

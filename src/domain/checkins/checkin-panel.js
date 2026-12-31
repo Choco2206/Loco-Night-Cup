@@ -1,5 +1,7 @@
 'use strict';
 
+const { isNewYearsEvePause, buildNewYearsEvePayload } = require('../events/new-years-eve');
+
 const { isChristmasCooperation, buildChristmasCooperationPayload } = require('../events/christmas-cooperation');
 
 const { isGtaCupCancelled, GTA_CUP_CHANNEL, GTA_CUP_KEY, isGtaCup, replacesSaturdayCup } = require('../events/loco-gta-cup-config');
@@ -218,7 +220,9 @@ async function refreshCheckinMessageNow(eventKey, client) {
 
   const gtaCancelled = isGtaCup(event) && isGtaCupCancelled();
   const saturdayChannelId = settings.channels?.checkinChannelIds?.saturday;
-  const payload = isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, new Date(), settings))
+  const payload = isNewYearsEvePause(eventKey, getEventDateValue(eventKey, event, new Date(), settings))
+    ? buildNewYearsEvePayload()
+    : isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, new Date(), settings))
     ? buildChristmasCooperationPayload()
     : gtaCancelled
     ? {

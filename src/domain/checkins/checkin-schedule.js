@@ -1,5 +1,7 @@
 'use strict';
 
+const { isNewYearsEvePause } = require('../events/new-years-eve');
+
 const { isChristmasCooperation } = require('../events/christmas-cooperation');
 const { getDateScheduleOverride } = require('../events/date-schedule-overrides');
 
@@ -212,7 +214,7 @@ function ensureEventCycle(eventKey, event, settings, now = new Date()) {
   }
   if (event.reset.resetAt !== next.resetAt) { event.reset.resetAt = next.resetAt; changed = true; }
 
-  if (isChristmasCooperation(eventKey, planned.eventDate) || (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
+  if (isNewYearsEvePause(eventKey, planned.eventDate) || isChristmasCooperation(eventKey, planned.eventDate) || (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     if (event.status !== 'cancelled' || event.checkin?.isOpen !== false) {
       event.status = 'cancelled';
       event.checkin = { ...event.checkin, isOpen: false };
@@ -239,6 +241,9 @@ function isAfterDeadline(eventKey, event, settings, now = new Date()) { const d 
 function canUseCheckinStatus(status) { return CHECKIN_EVENT_STATUSES.includes(status); }
 
 function getCheckinWindowState(eventKey, event, settings, now = new Date()) {
+  if (isNewYearsEvePause(eventKey, getEventDateValue(eventKey, event, now, settings))) {
+    return { label: 'Silvesterpause', phase: 'cancelled', canJoin: false, canLeave: false };
+  }
   if (isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, now, settings))) {
     return { label: 'Bomber × Loco Christmas Cup', phase: 'special_event', canJoin: false, canLeave: false };
   }
