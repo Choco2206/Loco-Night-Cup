@@ -109,8 +109,34 @@ test('December 24 Cup moves the full schedule into the night of Thursday to Frid
 });
 test('the date-specific change does not move the next Thursday or the Friday Cup', () => {
   const settings = createSettingsDefault();
-  const thursday = createEventDefault('thursday'); thursday.cycle.eventDate = '2026-12-31';
-  assert.equal(getPlannedSchedule('thursday', thursday, settings, new Date('2026-12-31T12:00:00Z')).tournamentStartAt.toISOString(), '2026-12-31T22:00:00.000Z');
+  const thursday = createEventDefault('thursday'); thursday.cycle.eventDate = '2027-01-07';
+  assert.equal(getPlannedSchedule('thursday', thursday, settings, new Date('2027-01-07T12:00:00Z')).tournamentStartAt.toISOString(), '2027-01-07T22:00:00.000Z');
   const friday = createEventDefault('friday'); friday.cycle.eventDate = '2026-12-25';
   assert.equal(getPlannedSchedule('friday', friday, settings, new Date('2026-12-25T12:00:00Z')).tournamentStartAt.toISOString(), '2026-12-25T23:15:00.000Z');
+});
+
+
+test('New Year reopens the paused Thursday cycle at 03:00 and preserves Friday 00:15', () => {
+  const settings = createSettingsDefault();
+  const event = createEventDefault('thursday');
+  event.cycle.eventDate = '2026-12-31';
+  event.status = 'cancelled'; event.checkin.isOpen = false;
+  const now = new Date('2027-01-01T01:30:00+01:00');
+  ensureEventCycle('thursday', event, settings, now);
+  assert.equal(event.status, 'checkin_open');
+  assert.equal(event.checkin.isOpen, true);
+  assert.equal(event.schedule.deadlineAt, '2027-01-01T01:30:00.000Z');
+  assert.equal(event.schedule.lateWindowUntil, '2027-01-01T01:45:00.000Z');
+  assert.equal(event.schedule.drawAt, '2027-01-01T01:50:00.000Z');
+  assert.equal(event.schedule.tournamentStartAt, '2027-01-01T02:00:00.000Z');
+  assert.equal(event.schedule.resetAt, '2027-01-01T11:00:00.000Z');
+  event.status = 'ceremony';
+  ensureEventCycle('thursday', event, settings, new Date('2027-01-01T13:00:00+01:00'));
+  assert.equal(event.cycle.eventDate, '2026-12-31');
+  assert.equal(event.status, 'ceremony');
+  const friday = createEventDefault('friday');
+  ensureEventCycle('friday', friday, settings, now);
+  assert.equal(friday.cycle.eventDate, '2027-01-01');
+  assert.equal(friday.schedule.tournamentStartAt, '2027-01-01T23:15:00.000Z');
+  assert.notEqual(friday.cycle.cycleKey, event.cycle.cycleKey);
 });

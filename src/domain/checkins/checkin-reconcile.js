@@ -419,7 +419,7 @@ async function reconcileCheckinEvent(eventKey, client = activeClient, now = new 
   const settings = readSettings();
   const repaired = repairEventCycle(eventKey, settings, now);
   const event = repaired.event;
-  if (isNewYearsEvePause(eventKey, event.cycle?.eventDate)) {
+  if (isNewYearsEvePause(eventKey, event.cycle?.eventDate, now)) {
     if (repaired.changed) await refreshCheckinMessage(eventKey, client);
     return { changed: repaired.changed, event };
   }

@@ -1,7 +1,8 @@
 'use strict';
 
-function isNewYearsEvePause(eventKey, eventDate) {
-  return eventKey === 'thursday' && eventDate === '2026-12-31';
+function isNewYearsEvePause(eventKey, eventDate, now = new Date()) {
+  return eventKey === 'thursday' && eventDate === '2026-12-31'
+    && now.getTime() < new Date('2027-01-01T00:00:00+01:00').getTime();
 }
 
 function buildNewYearsEvePayload() {

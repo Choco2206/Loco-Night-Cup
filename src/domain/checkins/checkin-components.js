@@ -269,7 +269,9 @@ function buildCheckinEmbed(eventKey, event, settings) {
     ? overflow.length ? ['⚠️ Weitere Warteliste:', ...overflow.slice(0, 10).map((name, i) => `${i + 1}. ${name.slice(0, 40)}`),
       overflow.length > 10 ? `… und ${overflow.length - 10} weitere Teams` : null].filter(Boolean).join('\n') : null
     : formatWaitlistSection(slotState);
-  const title = isLocoZwergenCupEvent(event)
+  const title = eventKey === 'thursday' && getEventDateValue(eventKey, event, now, settings) === '2026-12-31'
+    ? '🌕 Loco New Year Nightcup'
+    : isLocoZwergenCupEvent(event)
     ? '🍄 Loco Zwergen Cup'
     : isGtaCup(event) ? `🌴 ${label}` : `🌕 Loco NightCup ${label}`;
 

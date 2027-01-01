@@ -81,7 +81,7 @@ function parseDateTime(dateValue, timeValue, addDay = false, timeZone = DEFAULT_
 }
 
 function getCycleResetAt(eventDate, timeZone = DEFAULT_TIMEZONE) {
-  return parseDateTime(eventDate, '07:00', true, timeZone);
+  return parseDateTime(eventDate, eventDate === '2026-12-31' ? '12:00' : '07:00', true, timeZone);
 }
 
 function isActiveCycle(event = {}) {
@@ -118,6 +118,11 @@ function getEventDateValue(eventKey, event = {}, now = new Date(), settings = {}
   if (eventKey === HALLOWEEN_EVENT_KEY) return HALLOWEEN_EVENT_DATE;
   const timeZone = getTimeZone(settings, event);
   if (event.cycle?.eventDate) {
+    // Keep the delayed New Year tournament intact until its normal ceremony cleanup.
+    if (eventKey === 'thursday' && event.cycle.eventDate === '2026-12-31'
+        && ['groups', 'groups_running', 'knockout', 'ceremony', 'completed'].includes(event.status)) {
+      return event.cycle.eventDate;
+    }
     const resetAt = getCycleResetAt(event.cycle.eventDate, timeZone);
     if (!resetAt || now.getTime() < resetAt.getTime()) return event.cycle.eventDate;
   }
@@ -214,7 +219,7 @@ function ensureEventCycle(eventKey, event, settings, now = new Date()) {
   }
   if (event.reset.resetAt !== next.resetAt) { event.reset.resetAt = next.resetAt; changed = true; }
 
-  if (isNewYearsEvePause(eventKey, planned.eventDate) || isChristmasCooperation(eventKey, planned.eventDate) || (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
+  if (isNewYearsEvePause(eventKey, planned.eventDate, now) || isChristmasCooperation(eventKey, planned.eventDate) || (eventKey === GTA_CUP_KEY && isGtaCupCancelled(now)) || (eventKey === HALLOWEEN_EVENT_KEY && !SEASONAL_CUP.enabled)) {
     if (event.status !== 'cancelled' || event.checkin?.isOpen !== false) {
       event.status = 'cancelled';
       event.checkin = { ...event.checkin, isOpen: false };
@@ -241,7 +246,7 @@ function isAfterDeadline(eventKey, event, settings, now = new Date()) { const d 
 function canUseCheckinStatus(status) { return CHECKIN_EVENT_STATUSES.includes(status); }
 
 function getCheckinWindowState(eventKey, event, settings, now = new Date()) {
-  if (isNewYearsEvePause(eventKey, getEventDateValue(eventKey, event, now, settings))) {
+  if (isNewYearsEvePause(eventKey, getEventDateValue(eventKey, event, now, settings), now)) {
     return { label: 'Silvesterpause', phase: 'cancelled', canJoin: false, canLeave: false };
   }
   if (isChristmasCooperation(eventKey, getEventDateValue(eventKey, event, now, settings))) {
