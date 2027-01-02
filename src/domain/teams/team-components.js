@@ -9,6 +9,8 @@ const {
   ButtonStyle,
   EmbedBuilder,
   ModalBuilder,
+  LabelBuilder,
+  FileUploadBuilder,
   StringSelectMenuBuilder,
   TextInputBuilder,
   TextInputStyle,
@@ -91,6 +93,23 @@ function buildRegisterModal(settings) {
       .setRequired(false))
   );
   return modal;
+}
+
+function buildLogoUploadModal(team, settings) {
+  return new ModalBuilder()
+    .setCustomId(`team_logo_modal:${team.id}`)
+    .setTitle('Teamlogo hochladen')
+    .addLabelComponents(new LabelBuilder()
+      .setLabel('Teamlogo')
+      .setDescription(`PNG/JPG/WEBP, maximal ${settings.teams.maxLogoFileSizeMb} MB`)
+      .setFileUploadComponent(new FileUploadBuilder()
+        .setCustomId('team_logo').setMinValues(1).setMaxValues(1).setRequired(true)));
+}
+
+function buildLogoUploadButton(team) {
+  return new ActionRowBuilder().addComponents(new ButtonBuilder()
+    .setCustomId(`team_logo_update_open:${team.id}`)
+    .setLabel('Logo hochladen').setStyle(ButtonStyle.Primary));
 }
 
 function buildEaClubModal(team) {
@@ -328,6 +347,8 @@ function buildConfirmPayload(kind, team) {
 }
 
 module.exports = {
+  buildLogoUploadModal,
+  buildLogoUploadButton,
   buildAddCoManagerPayload,
   buildConfirmPayload,
   buildEditNameModal,

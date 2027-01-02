@@ -14,12 +14,13 @@ const {
   buildEaClubModal,
   buildMyTeamPayload,
   buildRegisterModal,
+  buildLogoUploadModal,
+  buildLogoUploadButton,
   buildRemoveCoManagerPayload,
   buildTwitchModal,
 } = require('./team-components');
 const {
   addCoManager,
-  clearExpiredLogoUploads,
   createTeam,
   deleteTeam,
   findNonDeletedTeamByUserId,
@@ -28,8 +29,6 @@ const {
   isValidTournamentTeam,
   leaveTeam,
   removeCoManager,
-  requestLogoUpload,
-  setLogoUploadInstructionMessage,
   updateTeamName,
   updateTeamEaClub,
   updateTeamTwitchUrls,
@@ -38,7 +37,8 @@ const { refreshTeamStreamList } = require('./team-stream-list');
 const { syncManagerRoleForUser, syncManagerRolesForTeam } = require('./team-roles');
 const { syncChampionRolesForUser, syncChampionRolesForUsers } = require('./team-champion-roles');
 const { refreshRegisteredTeamsOverview } = require('./team-overview');
-const { MY_TEAM_PANEL_CHANNEL_ID } = require('./team-panel');
+const { saveLogoFromAttachment } = require('./team-logos');
+const { refreshGroupPostsForTeam } = require('../groups/group-posts');
 const { ensureUserIsNotBot, requireGuild } = require('./team-validation');
 const { refreshManagersWithoutTeamMessageIfTracked } = require('../admin/managers-without-team');
 const { syncTeamGroupAccess } = require('../groups/group-access-sync');
@@ -47,15 +47,9 @@ const { resolveClub } = require('../team-of-the-tournament');
 const { createSelection, getSelection, pickClub, finishSelection, selectionPayload } = require('./ea-club-selection');
 
 const EPHEMERAL = 64;
-const LOGO_UPLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 
 function getSettings() {
   return readJson(FILES.settings, createSettingsDefault());
-}
-
-function teamRegistrationChannelLabel(settings) {
-  const channelId = settings.channels?.teamRegistrationChannelId;
-  return channelId ? `<#${channelId}>` : 'Teamregistrierungskanal';
 }
 
 function strictManagerRoleRequiredMessage(settings) {
@@ -162,70 +156,6 @@ async function showMyTeam(interaction, client) {
   return true;
 }
 
-async function deleteInstructionMessage(client, channelId, messageId) {
-  if (!channelId || !messageId) return;
-  const channel = await client.channels.fetch(channelId).catch(() => null);
-  if (!channel?.messages?.fetch) return;
-  const message = await channel.messages.fetch(messageId).catch(() => null);
-  if (message) await message.delete().catch(() => {});
-}
-
-async function deleteInstructionMessages(client, uploads) {
-  for (const upload of uploads) {
-    await deleteInstructionMessage(client, upload.channelId, upload.instructionMessageId);
-  }
-}
-
-function buildLogoInstructionContent(userId, team, settings) {
-  const maxMb = settings.teams.maxLogoFileSizeMb;
-  return `<@${userId}> Bitte lade dein Logo innerhalb von 10 Minuten hier im Kanal hoch. Erlaubt: PNG/JPG/WEBP, max. ${maxMb} MB. Team: **${team.clubName}**`;
-}
-
-function scheduleExpiredLogoCleanup(client) {
-  const timeout = setTimeout(async () => {
-    const expiredUploads = clearExpiredLogoUploads(new Date());
-    await deleteInstructionMessages(client, expiredUploads);
-  }, LOGO_UPLOAD_TIMEOUT_MS + 1000);
-
-  if (typeof timeout.unref === 'function') timeout.unref();
-}
-
-async function openLogoUpload({ interaction, client, team, settings, channelId }) {
-  if (!channelId) throw new Error('Logo-Upload-Kanal ist nicht konfiguriert.');
-
-  const expiredUploads = clearExpiredLogoUploads(new Date());
-  await deleteInstructionMessages(client, expiredUploads);
-
-  const channel = await client.channels.fetch(channelId).catch(() => null);
-  if (!channel?.send) throw new Error('Logo-Upload-Kanal wurde nicht gefunden.');
-
-  const expiresAt = new Date(Date.now() + LOGO_UPLOAD_TIMEOUT_MS).toISOString();
-  const { replacedInstructionMessageId } = requestLogoUpload({
-    teamId: team.id,
-    requestedByUserId: interaction.user.id,
-    channelId,
-    expiresAt,
-    instructionMessageId: null,
-  });
-
-  await deleteInstructionMessage(client, channelId, replacedInstructionMessageId);
-
-  const instruction = await channel.send({
-    content: buildLogoInstructionContent(interaction.user.id, team, settings),
-    allowedMentions: { users: [interaction.user.id] },
-  });
-
-  setLogoUploadInstructionMessage({
-    teamId: team.id,
-    requestedByUserId: interaction.user.id,
-    instructionMessageId: instruction.id,
-  });
-
-  scheduleExpiredLogoCleanup(client);
-
-  return { instruction, expiresAt };
-}
-
 async function resolveClubOrOfferSelection(interaction, clubName, mode, data) {
   try { return await resolveClub(clubName); }
   catch (error) {
@@ -240,13 +170,12 @@ async function resolveClubOrOfferSelection(interaction, clubName, mode, data) {
 async function finishRegistration(interaction, client, settings, data, eaClub) {
   const team = createTeam({ ...data, managerUserId: interaction.user.id, settings, eaClub });
   await syncManagerRoleForUser(interaction.guild, interaction.user.id, settings);
-  await openLogoUpload({ interaction, client, team, settings, channelId: settings.channels.teamRegistrationChannelId });
   await refreshRegisteredTeamsOverview(client);
   await refreshTeamStreamList(client);
   await refreshManagersWithoutTeamMessageIfTracked({ client, guild: interaction.guild });
   await interaction.editReply({
-    content: `Team **${team.clubName}** wurde angelegt.${team.eaClub ? ` EA-Club **${team.eaClub.name}** (ID: ${team.eaClub.clubId}) wurde verknüpft.` : ' Ohne EA-Club-Verknüpfung erfolgt keine Team-of-the-Tournament-Wertung.'}\nBitte lade dein Logo innerhalb von 10 Minuten im ${teamRegistrationChannelLabel(settings)} hoch. Erlaubt: PNG/JPG/WEBP, max. ${settings.teams.maxLogoFileSizeMb} MB.`,
-    components: [], embeds: [], allowedMentions: { parse: [] },
+    content: `Team **${team.clubName}** wurde angelegt.${team.eaClub ? ` EA-Club **${team.eaClub.name}** (ID: ${team.eaClub.clubId}) wurde verknüpft.` : ' Ohne EA-Club-Verknüpfung erfolgt keine Team-of-the-Tournament-Wertung.'}\nLade dein Teamlogo über den Button hoch, um die Registrierung abzuschließen.`,
+    components: [buildLogoUploadButton(team)], embeds: [], allowedMentions: { parse: [] },
   });
 }
 
@@ -315,13 +244,7 @@ async function handleButton(interaction, client) {
 
   if (action === 'team_logo_update_open') {
     requireTeamAccess(team, interaction.user.id);
-    await interaction.deferReply({ flags: EPHEMERAL });
-    await openLogoUpload({ interaction, client, team, settings, channelId: MY_TEAM_PANEL_CHANNEL_ID });
-    await interaction.editReply({
-      content: `Logo-Upload für **${team.clubName}** gestartet. Bitte lade dein Logo innerhalb von 10 Minuten im <#${MY_TEAM_PANEL_CHANNEL_ID}> hoch.`,
-      components: [],
-      embeds: [],
-    });
+    await interaction.showModal(buildLogoUploadModal(team, settings));
     return true;
   }
 
@@ -394,6 +317,28 @@ async function handleButton(interaction, client) {
 
 async function handleModal(interaction, client) {
   const settings = getSettings();
+
+  if (interaction.customId.startsWith('team_logo_modal:')) {
+    requireGuild(interaction);
+    const teamId = interaction.customId.split(':')[1];
+    const team = findTeamById(teamId);
+    requireTeamAccess(team, interaction.user.id);
+    await interaction.deferReply({ flags: EPHEMERAL });
+    const files = interaction.fields.getUploadedFiles('team_logo');
+    if (files.size !== 1) throw new Error('Bitte lade genau ein Teamlogo hoch.');
+    const result = await saveLogoFromAttachment({
+      team, attachment: files.first(), userId: interaction.user.id, settings,
+    });
+    if (result.team.manager?.userId) {
+      await setTeamManagerNickname(interaction.guild, result.team.manager.userId, result.team).catch(() => null);
+    }
+    await refreshRegisteredTeamsOverview(client);
+    await refreshGroupPostsForTeam(client, teamId).catch(error => {
+      console.warn(`[group-schedule] Gruppen konnten nach Logoänderung nicht aktualisiert werden: ${error.message}`);
+    });
+    await interaction.editReply({ content: `Logo für **${result.team.clubName}** wurde gespeichert. Die Registrierung ist vollständig.`, allowedMentions: { parse: [] } });
+    return true;
+  }
 
   if (interaction.customId === 'team_register_modal') {
     await requireStrictManagerRegistrationRole(interaction, settings);

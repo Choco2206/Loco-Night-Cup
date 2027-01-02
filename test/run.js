@@ -10,6 +10,7 @@ require('./co-manager-ban.test');
 require('./team-overview.test');
 require('./user-profile-links.test');
 require('./my-team-profile-interaction.test');
+require('./team-logo-modal.test');
 require('./event-schedule-times.test');
 require('./power-ranking.test');
 require('./knockout-release.test');

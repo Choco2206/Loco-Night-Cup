@@ -89,41 +89,36 @@ async function saveLogoFromMessage(message, settings) {
   if (String(pending.channelId) !== String(message.channel.id)) return { status: 'no_pending' };
 
   const attachment = message.attachments.first();
+  const result = await saveLogoFromAttachment({ team, attachment, userId: message.author.id, settings });
+  return { ...result, instructionMessageId: pending.instructionMessageId || null };
+}
+
+async function saveLogoFromAttachment({ team, attachment, userId, settings }) {
   const ext = validateAttachment(attachment, settings);
-  const fileName = `${team.id}.${ext}`;
-  const filePath = path.join(TEAM_LOGOS_DIR, fileName);
-
-  if (!fs.existsSync(TEAM_LOGOS_DIR)) {
-    fs.mkdirSync(TEAM_LOGOS_DIR, { recursive: true });
-  }
-
   const response = await fetch(attachment.url);
   if (!response.ok) throw new Error('Logo konnte nicht heruntergeladen werden.');
-
   const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > settings.teams.maxLogoFileSizeMb * 1024 * 1024) {
+    throw new Error(`Das Logo darf maximal ${settings.teams.maxLogoFileSizeMb} MB groß sein.`);
+  }
+  // Decode the image before replacing an existing logo.
+  const metadata = await require('sharp')(buffer).metadata();
+  if (!['png', 'jpeg', 'webp'].includes(metadata.format)) {
+    throw new Error('Bitte lade ein PNG, JPG oder WEBP hoch.');
+  }
+  const fileName = `${team.id}.${ext}`;
+  const filePath = path.join(TEAM_LOGOS_DIR, fileName);
+  fs.mkdirSync(TEAM_LOGOS_DIR, { recursive: true });
   fs.writeFileSync(filePath, buffer);
-
-  const updatedTeam = setTeamLogo({
-    teamId: team.id,
-    uploadedByUserId: message.author.id,
-    logo: {
-      fileName,
-      path: `data/teams/logos/${fileName}`,
-      uploadedAt: new Date().toISOString(),
-      uploadedByUserId: String(message.author.id),
-    },
-  });
-
-  return {
-    status: 'saved',
-    team: updatedTeam,
-    fileName,
-    filePath,
-    instructionMessageId: pending.instructionMessageId || null,
-  };
+  const updatedTeam = setTeamLogo({ teamId: team.id, uploadedByUserId: userId, logo: {
+    fileName, path: `data/teams/logos/${fileName}`,
+    uploadedAt: new Date().toISOString(), uploadedByUserId: String(userId),
+  } });
+  return { status: 'saved', team: updatedTeam, fileName, filePath };
 }
 
 module.exports = {
+  saveLogoFromAttachment,
   resolveTeamLogoPath,
   saveLogoFromMessage,
 };
